@@ -152,6 +152,59 @@ function computeStats(
   };
 }
 
+const fmtMoney = (m: Money) => {
+  const parts = Object.entries(m).filter(([, v]) => v).map(([c, v]) => `${Math.round(v * 100) / 100} ${c}`);
+  return parts.length ? parts.join(" + ") : "0";
+};
+
+/** Plain fact lines for the model — easier to read correctly than raw JSON. */
+function statsToText(s: WeekStats, p: WeekStats): string {
+  const L: string[] = [];
+  const diff = (a: Money, b: Money) =>
+    Object.keys({ ...a, ...b })
+      .map((c) => {
+        const d = Math.round(((a[c] ?? 0) - (b[c] ?? 0)) * 100) / 100;
+        return d === 0 ? `same (${c})` : `${d > 0 ? "up" : "down"} ${Math.abs(d)} ${c}`;
+      })
+      .join(", ") || "no spending either week";
+  L.push(`Days with chat: ${s.chatDays}. Items logged: ${s.entryCount}.`);
+  L.push(`Total spent: ${fmtMoney(s.spend.total)} (food ${fmtMoney(s.spend.food)}, other ${fmtMoney(s.spend.other)}).`);
+  L.push(`Last week total spent: ${fmtMoney(p.spend.total)} → change: ${diff(s.spend.total, p.spend.total)}.`);
+  if (s.spend.byTag.length) L.push(`Biggest non-food expenses: ${s.spend.byTag.map((t) => `${t.tag} ${t.amount} ${t.currency}`).join("; ")}.`);
+  const days = Object.entries(s.spend.byDay).sort((a, b) => b[0].localeCompare(a[0]));
+  if (days.length) L.push(`Spend by day: ${days.map(([d, m]) => `${d}: ${fmtMoney(m)}`).join("; ")}.`);
+  if (Object.keys(s.income).length) L.push(`Income received: ${fmtMoney(s.income)}.`);
+  L.push(
+    s.work.days
+      ? `Work: ${s.work.days} days, ${s.work.hours} hours, average punch-in ${s.work.avgPunchIn ?? "unknown"} (punch-ins: ${s.work.punchIns.join(", ")}). Last week: ${p.work.days} days, average punch-in ${p.work.avgPunchIn ?? "unknown"}.`
+      : "Work: nothing logged."
+  );
+  L.push(`Meals logged: ${s.food.meals}${s.food.topItems.length ? ` (most eaten: ${s.food.topItems.join(", ")})` : ""}. Last week: ${p.food.meals}.`);
+  const h = s.health;
+  const hl = [
+    h.sleep.length && `sleep: ${h.sleep.join(", ")}`,
+    h.exercise.length && `exercise: ${h.exercise.join(", ")}`,
+    h.drinks.length && `drinks: ${h.drinks.join(", ")}`,
+    h.mood.length && `mood: ${h.mood.join(", ")}`,
+    h.symptoms.length && `symptoms: ${h.symptoms.join(", ")}`,
+  ].filter(Boolean);
+  L.push(`Health: ${hl.length ? hl.join("; ") : "nothing logged"}.`);
+  L.push(
+    s.social.people.length
+      ? `People contacted: ${s.social.people.join(", ")} (${s.social.calls} calls, ${s.social.visits} visits).`
+      : "People contacted: none logged."
+  );
+  L.push(
+    `Debts — NEW this week: lent ${fmtMoney(s.debts.newLent)}, borrowed ${fmtMoney(s.debts.newBorrowed)}; settled this week: ${s.debts.settledThisWeek}. ` +
+      `Still open now (all time): others owe him ${fmtMoney(s.debts.openLent)}, he owes ${fmtMoney(s.debts.openBorrowed)}; people: ${s.debts.openPeople.join(", ") || "none"}.`
+  );
+  L.push(`Career: ${s.career.length ? s.career.join("; ") : "nothing logged"}.`);
+  L.push(
+    `Tasks finished this week: ${s.tasks.done.length ? s.tasks.done.join("; ") : "none"} (last week ${p.tasks.done.length}). New tasks added: ${s.tasks.created}. Overdue and still open: ${s.tasks.openOverdue.join("; ") || "none"}.`
+  );
+  return L.join("\n");
+}
+
 async function gatherWeek(supabase: SupabaseClient, timeZone: string, start: string, end: string, partial: boolean) {
   const { from, to } = rangeBounds(start, end, timeZone);
   const today = localDate(timeZone);
@@ -222,8 +275,7 @@ export async function writeWeeklyReport(
         content:
           `CURRENT_TIME: ${localIso(timeZone)}\n` +
           `WEEK: ${start} (Sunday) to ${end}${partial ? " — WEEK STILL IN PROGRESS, this is a so-far report" : ""}\n\n` +
-          `THIS_WEEK_STATS:\n${JSON.stringify(stats)}\n\n` +
-          `PREVIOUS_WEEK_STATS (for comparison):\n${JSON.stringify({ spend: prev.spend.total, food: prev.spend.food, work: prev.work, meals: prev.food.meals, tasksDone: prev.tasks.done.length, entryCount: prev.entryCount })}\n\n` +
+          `THIS_WEEK_FACTS:\n${statsToText(stats, prev)}\n\n` +
           `DAILY_SUMMARIES:\n${digests.join("\n") || "(none)"}`,
       },
     ],

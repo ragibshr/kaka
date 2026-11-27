@@ -143,12 +143,17 @@ export default function InsightsPage() {
           </>
         )}
 
-        <div className="bg-surface border border-border rounded-xl p-4 flex items-center gap-3">
+        <Link
+          href="/reports"
+          className="bg-white border border-border rounded-xl p-4 flex items-center gap-3 shadow-sm hover:border-accent"
+        >
           <Sparkles className="w-5 h-5 text-accent flex-shrink-0" />
-          <p className="text-xs md:text-sm text-muted">
-            Adriana-র লেখা সাপ্তাহিক রিপোর্ট (কী ভালো গেল, কোথায় খেয়াল রাখতে হবে) পরের ধাপে আসছে।
-          </p>
-        </div>
+          <div className="flex-1">
+            <p className="text-sm font-semibold text-foreground">সাপ্তাহিক রিপোর্ট</p>
+            <p className="text-xs text-muted">Adriana-র লেখা পুরো সপ্তাহের হিসাব আর পরামর্শ</p>
+          </div>
+          <span className="text-accent text-sm">→</span>
+        </Link>
       </div>
     </div>
   );

@@ -9,12 +9,12 @@ import { logGeneration, logApiCall } from "@/lib/logger";
 const DAY_MS = 86_400_000;
 
 /** A Date that falls in the middle of local day `ymd` (safe to pass to dayBounds/localDate). */
-function middayOf(ymd: string, timeZone: string): Date {
+export function middayOf(ymd: string, timeZone: string): Date {
   const off = tzOffsetMinutes(timeZone);
   return new Date(Date.parse(`${ymd}T12:00:00Z`) - off * 60000);
 }
 
-function addDays(ymd: string, n: number): string {
+export function addDays(ymd: string, n: number): string {
   return new Date(Date.parse(`${ymd}T12:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
 }
 

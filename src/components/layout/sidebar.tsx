@@ -12,6 +12,7 @@ import {
   Settings,
   Activity,
   CheckSquare,
+  FileText,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -22,6 +23,7 @@ const navItems = [
   { href: "/lists", icon: List, label: "Lists", labelBn: "তালিকা" },
   { href: "/memory", icon: Brain, label: "Memory", labelBn: "স্মৃতি" },
   { href: "/insights", icon: BarChart3, label: "Insights", labelBn: "বিশ্লেষণ" },
+  { href: "/reports", icon: FileText, label: "Reports", labelBn: "রিপোর্ট" },
 ];
 
 const bottomItems = [

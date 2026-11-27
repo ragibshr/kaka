@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
-import { Send, Mic, Sparkles, Loader2, History, Sun } from "lucide-react";
+import { Send, Mic, Sparkles, Loader2, History, Sun, FileText } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ChatBubble, type ChatChip, type UiMessage } from "@/components/chat/chat-bubble";
 import { ChatHeader } from "@/components/chat/chat-header";
@@ -37,6 +37,7 @@ export default function ChatPage() {
   const [hasHistory, setHasHistory] = useState(false);
   // undefined = still loading, null = no briefing today
   const [briefing, setBriefing] = useState<string | null | undefined>(undefined);
+  const [newReport, setNewReport] = useState(false);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -97,7 +98,25 @@ export default function ChatPage() {
     })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => setBriefing(d?.briefing ?? null))
-      .catch(() => setBriefing(null));
+      .catch(() => setBriefing(null))
+      .finally(() => {
+        // Once a day: write last week's report if it is due (normally Sunday morning)
+        const key = `kaka-weekly-check-${new Date().toDateString()}`;
+        try {
+          if (localStorage.getItem(key)) return;
+          localStorage.setItem(key, "1");
+        } catch {
+          /* storage unavailable — just check */
+        }
+        fetch("/api/weekly-report", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ timeZone: timeZone(), mode: "auto" }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => d?.created && setNewReport(true))
+          .catch(() => null);
+      });
   }, []);
 
   useEffect(() => {
@@ -220,6 +239,18 @@ export default function ChatPage() {
               {briefing}
             </p>
           </div>
+        )}
+
+        {newReport && (
+          <Link
+            href="/reports"
+            className="flex items-center gap-3 bg-blue-50 border border-blue-200 rounded-2xl px-4 py-3 max-w-[90%] md:max-w-[70%]"
+          >
+            <FileText className="w-5 h-5 text-blue-700 shrink-0" />
+            <span className="text-sm text-foreground">
+              <strong>গত সপ্তাহের রিপোর্ট তৈরি হয়েছে।</strong> দেখতে এখানে চাপো →
+            </span>
+          </Link>
         )}
 
         {!historyLoaded && (

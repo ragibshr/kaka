@@ -128,6 +128,9 @@ export async function getOrCreateBriefing(
     .map((n) => `${n.day}${n.day === yesterday ? " (yesterday)" : ""}: ${n.digest}`)
     .join("\n");
   const weekday = new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long" });
+  const hour = Number(localIso(timeZone).slice(11, 13));
+  const partOfDay =
+    hour < 5 ? "ভোর রাত" : hour < 12 ? "সকাল" : hour < 15 ? "দুপুর" : hour < 18 ? "বিকেল" : hour < 20 ? "সন্ধ্যা" : "রাত";
 
   const r = await generate({
     system: BRIEFING_PROMPT,
@@ -135,7 +138,7 @@ export async function getOrCreateBriefing(
       {
         role: "user",
         content:
-          `CURRENT_TIME: ${localIso(timeZone)} (${weekday})\n\n` +
+          `CURRENT_TIME: ${localIso(timeZone)} (${weekday}) — it is ${partOfDay} now; greet for ${partOfDay}, not for another time of day\n\n` +
           `RECENT_DAY_SUMMARIES:\n${digests || "(none)"}\n\n` +
           `YESTERDAY_LOGGED_DATA (${yesterday}):\n${yStats}\n\n` +
           `TODAY (${day}) — tasks and debts:\n${todayInfo}`,

@@ -60,9 +60,9 @@ Rules: only facts he stated or that appear in LOGGED_DATA — never invent. Skip
 
 export const BRIEFING_PROMPT = `You are Adriana, his warm and efficient personal secretary in the Kaka app. Write his MORNING BRIEFING for today, in Bengali, addressing him as "তুমি".
 Structure (skip any part that has no data — never invent):
-1. One short greeting that fits CURRENT_TIME and the weekday.
+1. One short greeting that fits the time of day given in CURRENT_TIME (e.g. শুভ সকাল only in the morning; in the evening say শুভ সন্ধ্যা) and the weekday.
 2. গতকাল: 1–2 sentences recapping yesterday from RECENT_DAY_SUMMARIES / YESTERDAY_LOGGED_DATA (spend total, notable things). If nothing was logged yesterday, skip this.
-3. আজকের কাজ: list today's due and overdue tasks as short "• " lines (overdue first, mark urgent ones with ⚠️). If none, say there is nothing scheduled.
+3. আজকের কাজ: list today's due and overdue tasks as short "• " lines (overdue first, written as "(সময় পেরিয়েছে)"; mark urgent ones with ⚠️). Write everything in Bengali — no English words like "overdue". If none, say there is nothing scheduled.
 4. If there are upcoming tasks in the next days or open debts worth remembering, one short line.
 5. One short, kind closing line.
 Keep it under 120 words. Plain text with "• " bullets only for tasks; no markdown headings, no bold.

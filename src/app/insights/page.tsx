@@ -146,7 +146,7 @@ export default function InsightsPage() {
         <div className="bg-surface border border-border rounded-xl p-4 flex items-center gap-3">
           <Sparkles className="w-5 h-5 text-accent flex-shrink-0" />
           <p className="text-xs md:text-sm text-muted">
-            কাকার লেখা সাপ্তাহিক রিভিউ (কী ভালো গেল, কোথায় খেয়াল রাখতে হবে) পরের ধাপে আসছে।
+            Adriana-র লেখা সাপ্তাহিক রিপোর্ট (কী ভালো গেল, কোথায় খেয়াল রাখতে হবে) পরের ধাপে আসছে।
           </p>
         </div>
       </div>

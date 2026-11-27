@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import { Send, Mic, Sparkles, Loader2 } from "lucide-react";
+import Link from "next/link";
+import { Send, Mic, Sparkles, Loader2, History, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ChatBubble, type ChatChip, type UiMessage } from "@/components/chat/chat-bubble";
 import { ChatHeader } from "@/components/chat/chat-header";
@@ -13,11 +14,14 @@ const welcomeMessage: UiMessage = {
   id: "welcome",
   role: "assistant",
   content:
-    "হ্যালো! 👋 আমি কাকা — তোমার AI সঙ্গী। দিনের যেকোনো কথা আমাকে বলো — খরচ, খাবার, কাজ, ধার — আমি গুছিয়ে রাখবো।",
+    "হ্যালো! 👋 আমি Adriana — তোমার পার্সোনাল সেক্রেটারি। দিনের যেকোনো কথা আমাকে বলো — খরচ, খাবার, কাজ, ধার, করণীয় — আমি গুছিয়ে রাখবো।",
   timestamp: new Date(),
 };
 
-const quickChips = ["আজকের সারাংশ", "কত খরচ হলো আজ?", "কাকা, কেমন আছো?"];
+/** A pause longer than this starts a new chat session (same rule as the server). */
+const SESSION_GAP_HOURS = 3;
+
+const quickChips = ["আজকের সারাংশ", "কত খরচ হলো আজ?", "আজ কী কী কাজ বাকি?"];
 
 const timeZone = () => {
   try {
@@ -30,12 +34,16 @@ const timeZone = () => {
 export default function ChatPage() {
   const [messages, setMessages] = useState<UiMessage[]>([]);
   const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [hasHistory, setHasHistory] = useState(false);
+  // undefined = still loading, null = no briefing today
+  const [briefing, setBriefing] = useState<string | null | undefined>(undefined);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  // Load the last 50 messages (+ their saved entries) from Supabase
+  // Show only the current session: walk back from the newest message and stop at the
+  // first gap longer than SESSION_GAP_HOURS (older chat lives on the history page).
   useEffect(() => {
     const supabase = createClient();
     (async () => {
@@ -44,8 +52,16 @@ export default function ChatPage() {
         .select("id, role, content, provider, created_at")
         .is("deleted_at", null)
         .order("created_at", { ascending: false })
-        .limit(50);
-      const list = (rows ?? []).reverse();
+        .limit(60);
+      const session: NonNullable<typeof rows> = [];
+      let prev = Date.now();
+      for (const m of rows ?? []) {
+        const t = Date.parse(m.created_at);
+        if ((prev - t) / 3_600_000 > SESSION_GAP_HOURS) break;
+        session.push(m);
+        prev = t;
+      }
+      const list = session.reverse();
       const userIds = list.filter((m) => m.role === "user").map((m) => m.id);
       const chipsByMsg: Record<string, UiMessage["chips"]> = {};
       if (userIds.length) {
@@ -69,8 +85,19 @@ export default function ChatPage() {
           chips: chipsByMsg[m.id],
         }))
       );
+      setHasHistory((rows?.length ?? 0) > list.length);
       setHistoryLoaded(true);
     })();
+
+    // Morning briefing (created on the first open of the day)
+    fetch("/api/briefing", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ timeZone: timeZone() }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setBriefing(d?.briefing ?? null))
+      .catch(() => setBriefing(null));
   }, []);
 
   useEffect(() => {
@@ -159,13 +186,42 @@ export default function ChatPage() {
     }
   };
 
-  const shown = historyLoaded && messages.length === 0 ? [welcomeMessage] : messages;
+  const shown =
+    historyLoaded && messages.length === 0 && briefing === null ? [welcomeMessage] : messages;
 
   return (
     <div className="flex flex-col h-full">
       <ChatHeader />
 
       <div className="flex-1 overflow-y-auto px-4 py-6 space-y-4 pb-32 md:pb-6">
+        {hasHistory && (
+          <div className="flex justify-center">
+            <Link
+              href="/history"
+              className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-accent px-3 py-1.5 rounded-full border border-border bg-white"
+            >
+              <History className="w-3.5 h-3.5" /> আগের কথোপকথন
+            </Link>
+          </div>
+        )}
+
+        {/* Morning briefing */}
+        {briefing === undefined && (
+          <div className="flex items-center gap-2 text-xs text-muted bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 max-w-[85%] md:max-w-[65%]">
+            <Loader2 className="w-4 h-4 animate-spin text-amber-600" /> Adriana আজকের ব্রিফিং দেখছে...
+          </div>
+        )}
+        {briefing && (
+          <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 max-w-[90%] md:max-w-[70%]">
+            <div className="flex items-center gap-2 mb-2 text-xs font-semibold text-amber-800">
+              <Sun className="w-4 h-4" /> সকালের ব্রিফিং
+            </div>
+            <p className="text-[15px] text-foreground whitespace-pre-wrap" style={{ lineHeight: "1.65" }}>
+              {briefing}
+            </p>
+          </div>
+        )}
+
         {!historyLoaded && (
           <div className="flex justify-center py-10 text-muted">
             <Loader2 className="w-5 h-5 animate-spin" />
@@ -178,7 +234,7 @@ export default function ChatPage() {
         {isLoading && (
           <div className="flex items-start gap-3 max-w-[85%]">
             <div className="w-8 h-8 rounded-full bg-accent flex items-center justify-center flex-shrink-0">
-              <span className="text-white text-sm font-bold">K</span>
+              <span className="text-white text-sm font-bold">A</span>
             </div>
             <div className="bg-kaka-bubble rounded-2xl rounded-tl-md px-4 py-3">
               <div className="flex gap-1">

@@ -13,9 +13,15 @@ function sumBy(rows: { amount: number | null; currency: string }[]) {
 }
 
 /** Plain-text facts about today, given to the chat model so it can answer "how much did I spend". */
-export async function buildTodaySummary(supabase: SupabaseClient, timeZone: string): Promise<string> {
-  const { start, end } = dayBounds(timeZone);
-  const today = localDate(timeZone);
+export async function buildTodaySummary(
+  supabase: SupabaseClient,
+  timeZone: string,
+  at: Date = new Date(),
+  opts: { tasks?: boolean } = {}
+): Promise<string> {
+  const includeTasks = opts.tasks ?? true;
+  const { start, end } = dayBounds(timeZone, at);
+  const today = localDate(timeZone, at);
 
   const [fin, food, work, health, debts, tasks] = await Promise.all([
     supabase.from("finance_logs").select("type, amount, currency, note, counterparty")
@@ -41,7 +47,7 @@ export async function buildTodaySummary(supabase: SupabaseClient, timeZone: stri
     .filter((f) => f.cost != null)
     .map((f) => ({ amount: Number(f.cost), currency: f.currency }));
   const allSpend = [...expenses.map((e) => ({ amount: Number(e.amount), currency: e.currency })), ...foodSpend];
-  lines.push(`Total spent today (expenses + food): ${allSpend.length ? sumBy(allSpend) : "nothing"}`);
+  lines.push(`Total spent (expenses + food): ${allSpend.length ? sumBy(allSpend) : "nothing"}`);
   if (expenses.length) {
     lines.push(
       "Non-food expense items: " +
@@ -71,8 +77,10 @@ export async function buildTodaySummary(supabase: SupabaseClient, timeZone: stri
         open.map((d) => `${d.counterparty} ${d.direction === "lent" ? "owes me" : "I owe"} ${d.amount} ${d.currency}`).join("; ")
     );
   }
-  const openTasks = tasks.data ?? [];
-  if (openTasks.length) {
+  const openTasks = includeTasks ? (tasks.data ?? []) : [];
+  if (!includeTasks) {
+    // caller only wants that day's activity
+  } else if (openTasks.length) {
     const fmt = (t: (typeof openTasks)[number]) =>
       `${t.title}${t.due_time ? ` at ${String(t.due_time).slice(0, 5)}` : ""}${t.priority === "high" ? " (urgent)" : ""}`;
     const overdue = openTasks.filter((t) => t.due_date && t.due_date < today);

@@ -6,7 +6,8 @@ import { extractItems, saveItems } from "@/ai/extract";
 import { buildChatSystemPrompt } from "@/ai/prompts";
 import { buildTodaySummary } from "@/lib/summary";
 import { logApiCall, logGeneration } from "@/lib/logger";
-import { isValidTimeZone, localIso } from "@/lib/time";
+import { isValidTimeZone, localIso, dayBounds } from "@/lib/time";
+import { recentDigests, briefingDay } from "@/lib/daily";
 import type { ChatApiResponse, ChatMessage } from "@/ai/types";
 
 const Body = z.object({
@@ -82,7 +83,8 @@ export async function POST(request: NextRequest) {
 
   // 3. Build context and reply
   try {
-    const [history, memories, todaySummary] = await Promise.all([
+    const todayStart = dayBounds(timeZone).start;
+    const [history, memories, todaySummary, recentDays, todayMsgs, todayNote] = await Promise.all([
       supabase
         .from("messages")
         .select("role, content, created_at")
@@ -99,6 +101,16 @@ export async function POST(request: NextRequest) {
         .order("importance", { ascending: false })
         .limit(30),
       buildTodaySummary(supabase, timeZone),
+      recentDigests(supabase, timeZone),
+      supabase
+        .from("messages")
+        .select("content, created_at")
+        .eq("role", "user")
+        .is("deleted_at", null)
+        .gte("created_at", todayStart)
+        .order("created_at", { ascending: true })
+        .limit(40),
+      supabase.from("daily_notes").select("briefing").eq("day", briefingDay(timeZone)).maybeSingle(),
     ]);
 
     // Only the current "session" goes to the model as chat turns: walk back from the
@@ -127,6 +139,12 @@ export async function POST(request: NextRequest) {
     while (messages.length && messages[0].role !== "user") messages.shift();
     if (!messages.length) messages.push({ role: "user", content: `[sent ${stamp(new Date().toISOString(), timeZone)}] ${text}` });
 
+    // Today's messages from before this session (the session itself is sent as chat turns)
+    const sessionStart = session.length ? Date.parse(session[0].created_at) : Date.now();
+    const earlierToday = (todayMsgs.data ?? [])
+      .filter((m) => Date.parse(m.created_at) < sessionStart)
+      .map((m) => `[${stamp(m.created_at, timeZone).split(", ").pop()}] ${m.content}`);
+
     const system = buildChatSystemPrompt({
       memories: (memories.data ?? []).map((m) => m.content),
       todaySummary,
@@ -136,6 +154,9 @@ export async function POST(request: NextRequest) {
       now: localIso(timeZone),
       nowReadable: stamp(new Date().toISOString(), timeZone),
       hoursSincePrevious,
+      recentDays,
+      earlierToday,
+      briefing: todayNote.data?.briefing ?? null,
     });
 
     const reply = await generate({ system, messages });

@@ -177,13 +177,13 @@ export default function MemoryPage() {
               </span>
             </div>
             <p className="text-xs md:text-sm text-muted">
-              কাকা তোমার পছন্দ, ঘটনা এবং অভ্যাস সম্পর্কে যা যা মনে রেখেছে
+              Adriana তোমার পছন্দ, ঘটনা এবং অভ্যাস সম্পর্কে যা যা মনে রেখেছে
             </p>
           </div>
 
           <button
             onClick={async () => {
-              const newContent = prompt("কাকাকে নতুন কী মনে রাখতে বলতে চাও?");
+              const newContent = prompt("Adriana-কে নতুন কী মনে রাখতে বলতে চাও?");
               if (newContent?.trim()) {
                 const { data, error } = await createClient()
                   .from("memories")
@@ -272,7 +272,7 @@ export default function MemoryPage() {
             <div className="flex items-center gap-2.5">
               <Sparkles className="w-5 h-5 text-accent shrink-0" />
               <p className="text-foreground">
-                কাকা তোমার সাম্প্রতিক কার্যকলাপ ও বার্তা পর্যবেক্ষণ করে নতুন{" "}
+                Adriana তোমার সাম্প্রতিক কার্যকলাপ ও বার্তা পর্যবেক্ষণ করে নতুন{" "}
                 <strong className="text-accent">
                   {sectionCounts[activeSection].proposed}টি তথ্য
                 </strong>{" "}
@@ -293,7 +293,7 @@ export default function MemoryPage() {
             <p className="text-xs text-muted">
               {searchQuery
                 ? `"${searchQuery}" এর সাথে মেলে এমন কোনো তথ্য নেই।`
-                : "এখনো কিছু নেই। ওপরের বাটন দিয়ে যোগ করো — কাকা চ্যাটে এগুলো মাথায় রাখবে। চ্যাট থেকে নিজে নিজে মনে রাখার সুবিধা পরের ধাপে আসছে।"}
+                : "এখনো কিছু নেই। ওপরের বাটন দিয়ে যোগ করো — Adriana চ্যাটে এগুলো মাথায় রাখবে। চ্যাট থেকে নিজে নিজে মনে রাখার সুবিধা পরের ধাপে আসছে।"}
             </p>
           </div>
         ) : (

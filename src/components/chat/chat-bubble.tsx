@@ -38,7 +38,7 @@ export function ChatBubble({ message, onUndo }: ChatBubbleProps) {
     >
       {!isUser && (
         <div className="w-8 h-8 rounded-full bg-accent flex items-center justify-center flex-shrink-0 mb-1">
-          <span className="text-white text-sm font-bold">K</span>
+          <span className="text-white text-sm font-bold">A</span>
         </div>
       )}
 

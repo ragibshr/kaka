@@ -278,7 +278,7 @@ export default function DashboardPage() {
                   ? "লোড হচ্ছে..."
                   : d.entryCount
                     ? `এই দিনে ${bn(d.entryCount)}টি এন্ট্রি আছে।`
-                    : "এই দিনে কিছু লেখা নেই — চ্যাটে কাকাকে বলো।"}
+                    : "এই দিনে কিছু লেখা নেই — চ্যাটে Adriana-কে বলো।"}
               </p>
             </div>
           </div>

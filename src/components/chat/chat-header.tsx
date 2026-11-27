@@ -7,15 +7,15 @@ export function ChatHeader() {
   return (
     <header className="flex items-center justify-between px-4 py-3 border-b border-border bg-white/95 backdrop-blur-md sticky top-0 z-40">
       <div className="flex items-center gap-3">
-        {/* Kaka avatar */}
+        {/* Adriana avatar */}
         <div className="w-10 h-10 rounded-full bg-accent flex items-center justify-center shadow-sm">
-          <span className="text-white font-bold text-lg">K</span>
+          <span className="text-white font-bold text-lg">A</span>
         </div>
         <div>
-          <h1 className="text-base font-semibold text-foreground">Kaka</h1>
+          <h1 className="text-base font-semibold text-foreground">Adriana</h1>
           <p className="text-xs text-success flex items-center gap-1">
             <span className="w-1.5 h-1.5 rounded-full bg-success inline-block" />
-            অনলাইন
+            তোমার সেক্রেটারি · অনলাইন
           </p>
         </div>
       </div>

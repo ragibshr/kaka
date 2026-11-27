@@ -8,6 +8,7 @@ export interface ChatChip {
   entryId: string;
   label: string;
   undone?: boolean;
+  reopenTaskId?: string;
 }
 
 export interface UiMessage {
@@ -22,7 +23,7 @@ export interface UiMessage {
 
 interface ChatBubbleProps {
   message: UiMessage;
-  onUndo?: (entryId: string) => void;
+  onUndo?: (chip: ChatChip) => void;
 }
 
 export function ChatBubble({ message, onUndo }: ChatBubbleProps) {
@@ -72,7 +73,7 @@ export function ChatBubble({ message, onUndo }: ChatBubbleProps) {
                 {chip.label}
                 {!chip.undone && onUndo && (
                   <button
-                    onClick={() => onUndo(chip.entryId)}
+                    onClick={() => onUndo(chip)}
                     title="বাতিল করো"
                     className="!min-h-0 !min-w-0 ml-0.5 p-0.5 rounded-full hover:bg-green-100"
                   >

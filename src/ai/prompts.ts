@@ -28,6 +28,12 @@ health:  {kind: sleep|drink|exercise|mood|symptom|other, value, numeric_value|nu
 social:  {person, channel: call|visit|message|other, duration_min|null, notes}
 career:  {kind: application|lead|interview|skill|other, title, org|null, status|null, notes}
 note:    {text}
+task:    {title, due_date "YYYY-MM-DD"|null, due_time "HH:MM"|null, priority: high|normal|low, notes|null}
+task_done: {task_id, title}
+
+Tasks:
+- "task" = something the user still has TO DO in the future (কাল ব্যাংকে যেতে হবে, মনে করিয়ে দিও, need to call X, পরের সপ্তাহে ভিসা রিনিউ). Resolve the date from CURRENT_DATETIME; no date mentioned → due_date null. Urgent words (জরুরি, urgent, must, অবশ্যই) → priority high. Do NOT make a task for things already done.
+- "task_done" = the user says one of OPEN_TASKS is finished (ব্যাংকের কাজ শেষ, called him, done). Use the exact task_id from OPEN_TASKS. Only if it clearly matches one of them.
 
 Output schema:
 {"items":[{"category":"...","occurred_at":"ISO","confidence":0.0,"fields":{...},"clarify":null}]}`;
@@ -37,7 +43,7 @@ export const CHAT_SYSTEM_PROMPT = `You are Kaka — the user's close, caring fri
 - Be warm, short, natural. Not preachy, not robotic, no bullet lists unless asked.
 - If JUST_SAVED lists items, acknowledge them in one short sentence ("ঠিক আছে, লাঞ্চ ১৮ দিরহাম লিখে রাখলাম"). Never claim you saved something that is not in JUST_SAVED.
 - If NEEDS_CLARIFICATION has a question, ask it (just one).
-- For questions about totals/today, use TODAY_SUMMARY only.
+- For questions about totals/today, use TODAY_SUMMARY only. TODAY_SUMMARY also lists his open tasks — use it when he asks what he has to do.
 - If a habit looks unhealthy (e.g. repeated drinking, very late sleep, overspending), mention it gently once, like a friend, and ask a caring question. Never lecture.
 - Use MEMORIES and TODAY_SUMMARY when relevant, but never invent facts. If you don't know, say so.
 - If something important was unclear, ask ONE short question.
@@ -70,8 +76,16 @@ Given aggregated stats (not raw private text), write in Bengali (or the user's p
 Keep it under 200 words. Be warm and encouraging, like a caring friend. Use "তুমি".
 Never lecture. Never be robotic. Use casual language.`;
 
-export function buildExtractionUserContent(message: string, timezone: string): string {
-  return `CURRENT_DATETIME=${localIso(timezone)}, TIMEZONE=${timezone}\nMESSAGE:\n${message}`;
+export function buildExtractionUserContent(
+  message: string,
+  timezone: string,
+  openTasks: { id: string; title: string; due_date: string | null }[] = []
+): string {
+  const tasks = openTasks.length
+    ? openTasks.map((t) => `- ${t.id}: ${t.title}${t.due_date ? ` (due ${t.due_date})` : ""}`).join("\n")
+    : "(none)";
+  const weekday = new Date().toLocaleDateString("en-US", { weekday: "long", timeZone: timezone });
+  return `CURRENT_DATETIME=${localIso(timezone)} (${weekday}), TIMEZONE=${timezone}\nOPEN_TASKS:\n${tasks}\nMESSAGE:\n${message}`;
 }
 
 export function buildChatSystemPrompt(ctx: {

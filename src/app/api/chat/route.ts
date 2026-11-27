@@ -58,12 +58,20 @@ export async function POST(request: NextRequest) {
   let clarify: string[] = [];
   let extractFailed = false;
   try {
-    const ex = await extractItems(text, timeZone);
+    const { data: openTasks } = await supabase
+      .from("tasks")
+      .select("id, title, due_date")
+      .eq("status", "open")
+      .is("deleted_at", null)
+      .order("due_date", { ascending: true, nullsFirst: false })
+      .limit(40);
+    const ex = await extractItems(text, timeZone, openTasks ?? []);
     await logGeneration(supabase, "extract", ex);
     const res = await saveItems(supabase, ex.items, {
       rawText: text,
       sourceMessageId: userMsg?.id ?? null,
       timeZone,
+      openTasks: openTasks ?? [],
     });
     saved = res.saved;
     clarify = res.clarify;

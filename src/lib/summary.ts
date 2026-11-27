@@ -17,7 +17,7 @@ export async function buildTodaySummary(supabase: SupabaseClient, timeZone: stri
   const { start, end } = dayBounds(timeZone);
   const today = localDate(timeZone);
 
-  const [fin, food, work, health, debts] = await Promise.all([
+  const [fin, food, work, health, debts, tasks] = await Promise.all([
     supabase.from("finance_logs").select("type, amount, currency, note, counterparty")
       .is("deleted_at", null).gte("occurred_at", start).lt("occurred_at", end),
     supabase.from("food_logs").select("meal_type, description, cost, currency")
@@ -28,6 +28,9 @@ export async function buildTodaySummary(supabase: SupabaseClient, timeZone: stri
       .is("deleted_at", null).gte("occurred_at", start).lt("occurred_at", end),
     supabase.from("debts").select("counterparty, direction, amount, currency")
       .is("deleted_at", null).eq("status", "open"),
+    supabase.from("tasks").select("title, due_date, due_time, priority")
+      .is("deleted_at", null).eq("status", "open")
+      .order("due_date", { ascending: true, nullsFirst: false }).limit(30),
   ]);
 
   const lines: string[] = [`Date: ${today}`];
@@ -67,6 +70,21 @@ export async function buildTodaySummary(supabase: SupabaseClient, timeZone: stri
       "Open debts: " +
         open.map((d) => `${d.counterparty} ${d.direction === "lent" ? "owes me" : "I owe"} ${d.amount} ${d.currency}`).join("; ")
     );
+  }
+  const openTasks = tasks.data ?? [];
+  if (openTasks.length) {
+    const fmt = (t: (typeof openTasks)[number]) =>
+      `${t.title}${t.due_time ? ` at ${String(t.due_time).slice(0, 5)}` : ""}${t.priority === "high" ? " (urgent)" : ""}`;
+    const overdue = openTasks.filter((t) => t.due_date && t.due_date < today);
+    const dueToday = openTasks.filter((t) => t.due_date === today);
+    const upcoming = openTasks.filter((t) => t.due_date && t.due_date > today).slice(0, 5);
+    const undated = openTasks.filter((t) => !t.due_date);
+    if (overdue.length) lines.push("Overdue tasks: " + overdue.map((t) => `${fmt(t)} (was due ${t.due_date})`).join("; "));
+    lines.push("Tasks due today: " + (dueToday.length ? dueToday.map(fmt).join("; ") : "none"));
+    if (upcoming.length) lines.push("Upcoming tasks: " + upcoming.map((t) => `${fmt(t)} (${t.due_date})`).join("; "));
+    if (undated.length) lines.push("Tasks without a date: " + undated.map(fmt).join("; "));
+  } else {
+    lines.push("Open tasks: none");
   }
   return lines.join("\n");
 }

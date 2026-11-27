@@ -3,10 +3,10 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Send, Mic, Sparkles, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { ChatBubble, type UiMessage } from "@/components/chat/chat-bubble";
+import { ChatBubble, type ChatChip, type UiMessage } from "@/components/chat/chat-bubble";
 import { ChatHeader } from "@/components/chat/chat-header";
 import { createClient } from "@/lib/supabase/client";
-import { CATEGORY_BN, discardEntry } from "@/lib/entries";
+import { CATEGORY_BN, discardEntry, reopenTask } from "@/lib/entries";
 import type { ChatApiResponse } from "@/ai/types";
 
 const welcomeMessage: UiMessage = {
@@ -103,7 +103,7 @@ export default function ChatPage() {
               ? {
                   ...m,
                   id: data.userMessageId ?? tempId,
-                  chips: data.saved?.map((s) => ({ entryId: s.entryId, label: s.label })),
+                  chips: data.saved?.map((s) => ({ entryId: s.entryId, label: s.label, reopenTaskId: s.reopenTaskId })),
                 }
               : m
           ),
@@ -135,9 +135,11 @@ export default function ChatPage() {
     [isLoading]
   );
 
-  const handleUndo = useCallback(async (entryId: string) => {
+  const handleUndo = useCallback(async (chip: ChatChip) => {
+    const entryId = chip.entryId;
     try {
-      await discardEntry(createClient(), entryId);
+      if (chip.reopenTaskId) await reopenTask(createClient(), chip.reopenTaskId);
+      else await discardEntry(createClient(), entryId);
       setMessages((prev) =>
         prev.map((m) =>
           m.chips?.some((c) => c.entryId === entryId)

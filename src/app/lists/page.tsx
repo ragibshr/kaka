@@ -151,7 +151,7 @@ export default function ListsPage() {
 
   useEffect(() => {
     loadEntries(createClient())
-      .then((rows) => setEntries(rows.map(toListEntry)))
+      .then((rows) => setEntries(rows.filter((r) => r.category !== "task").map(toListEntry)))
       .catch(() => setEntries([]))
       .finally(() => setLoading(false));
   }, []);

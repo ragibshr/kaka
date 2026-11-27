@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export type Category = "work" | "food" | "finance" | "debt" | "health" | "social" | "career" | "note";
+export type Category = "work" | "food" | "finance" | "debt" | "health" | "social" | "career" | "note" | "task";
 
 export interface EntryRow {
   id: string;
@@ -22,6 +22,7 @@ const DETAIL_TABLES = [
   "health_logs",
   "social_logs",
   "career_logs",
+  "tasks",
 ] as const;
 
 /** Load entries (newest first) plus their detail rows. */

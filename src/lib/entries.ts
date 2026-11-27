@@ -9,6 +9,7 @@ export const CATEGORY_BN: Record<string, string> = {
   social: "যোগাযোগ",
   career: "ক্যারিয়ার",
   note: "নোট",
+  task: "টাস্ক",
 };
 
 /** Soft-delete an entry and its detail row (works from the browser thanks to RLS). */
@@ -28,4 +29,10 @@ export async function discardEntry(supabase: SupabaseClient, entryId: string) {
       .eq("id", entry.detail_id);
     if (dErr) throw dErr;
   }
+}
+
+/** Re-open a task that chat had marked done (Undo on a "✓ শেষ" chip). */
+export async function reopenTask(supabase: SupabaseClient, taskId: string) {
+  const { error } = await supabase.from("tasks").update({ status: "open", done_at: null }).eq("id", taskId);
+  if (error) throw error;
 }

@@ -16,6 +16,8 @@ export interface SavedItem {
   entryId: string;
   category: string;
   label: string;
+  /** Set when the item marked a task done — Undo reopens it instead of deleting an entry */
+  reopenTaskId?: string;
 }
 
 export interface ChatApiResponse {

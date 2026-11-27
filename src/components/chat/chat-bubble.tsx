@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { format } from "date-fns";
+import { format, isToday, isYesterday } from "date-fns";
 import { CheckCircle2, Undo2, AlertCircle } from "lucide-react";
 
 export interface ChatChip {
@@ -85,7 +85,11 @@ export function ChatBubble({ message, onUndo }: ChatBubbleProps) {
         )}
 
         <div className="flex items-center gap-2 mt-1 px-1">
-          <span className="text-[11px] text-muted">{format(message.timestamp, "h:mm a")}</span>
+          <span className="text-[11px] text-muted">{isToday(message.timestamp)
+              ? format(message.timestamp, "h:mm a")
+              : isYesterday(message.timestamp)
+                ? `গতকাল ${format(message.timestamp, "h:mm a")}`
+                : format(message.timestamp, "d MMM, h:mm a")}</span>
           {message.failed && (
             <span className="inline-flex items-center gap-1 text-[11px] text-danger">
               <AlertCircle className="w-3 h-3" /> সমস্যা হয়েছে

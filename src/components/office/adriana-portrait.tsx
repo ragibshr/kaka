@@ -6,11 +6,11 @@ import { cn } from "@/lib/utils";
 export type Pose = "welcome" | "thinking" | "happy" | "writing";
 
 /**
- * Adriana's picture. Looks for /adriana/<pose>.png, falls back to /adriana/welcome.png,
+ * Adriana's picture. Looks for /adriana/<pose>.webp, falls back to /adriana/welcome.webp,
  * and finally to a drawn placeholder until the real artwork is added to public/adriana/.
  */
 export function AdrianaPortrait({ pose, className }: { pose: Pose; className?: string }) {
-  const sources = [...new Set([`/adriana/${pose}.png`, "/adriana/welcome.png"])];
+  const sources = [...new Set([`/adriana/${pose}.webp`, "/adriana/welcome.webp"])];
   const [idx, setIdx] = useState(0);
   const failed = idx >= sources.length;
 
@@ -23,7 +23,7 @@ export function AdrianaPortrait({ pose, className }: { pose: Pose; className?: s
           src={sources[idx]}
           alt="Adriana — তোমার সেক্রেটারি"
           onError={() => setIdx((i) => i + 1)}
-          className="absolute inset-0 w-full h-full object-cover object-top animate-breathe"
+          className="absolute inset-0 w-full h-full object-cover object-[50%_20%] animate-breathe"
         />
       ) : (
         <Placeholder />

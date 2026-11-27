@@ -65,7 +65,8 @@ function Placeholder() {
       <rect x="200" y="300" width="60" height="34" rx="3" fill="#4B5563" />
       <rect x="40" y="306" width="22" height="26" rx="3" fill="#E5E7EB" />
       <path d="M44 306 q7 -26 14 0" fill="#4CAF50" />
-      <text x="150" y="375" textAnchor="middle" fontSize="13" fill="#5B4636" fontFamily="sans-serif">
+      <rect x="78" y="146" width="144" height="24" rx="12" fill="#FFFFFF" opacity="0.9" />
+      <text x="150" y="162" textAnchor="middle" fontSize="11" fill="#5B4636" fontFamily="sans-serif">
         Adriana-র ছবি শীঘ্রই আসছে
       </text>
     </svg>

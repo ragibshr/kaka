@@ -147,7 +147,8 @@ export default function OfficePage() {
     if (s.dueToday) parts.push(`আজ ${bn(s.dueToday)}টা কাজ বাকি`);
     if (!s.overdue && !s.dueToday) parts.push(s.openTasks ? "আজকের জন্য কোনো কাজ নেই" : "সব কাজ শেষ, দারুণ!");
     if (Object.keys(s.todaySpend).length) parts.push(`আজ খরচ ${moneyText(s.todaySpend)}`);
-    return parts.join(" · ") + "।";
+    const text = parts.join(" · ");
+    return /[!?।]$/.test(text) ? text : text + "।";
   }, [s]);
 
   const objects: DeskObject[] = [
@@ -285,7 +286,7 @@ export default function OfficePage() {
                 <span className="min-w-0">
                   <span className="block text-[15px] font-semibold text-foreground leading-tight">{o.label}</span>
                   <span className="block text-[11px] text-muted leading-tight mt-0.5">{o.object}</span>
-                  {o.info && <span className="block text-xs text-foreground/80 mt-1 truncate">{o.info}</span>}
+                  {o.info && <span className="block text-xs text-foreground/80 mt-1 line-clamp-2">{o.info}</span>}
                 </span>
               </Link>
             ))}

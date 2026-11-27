@@ -181,7 +181,7 @@ export default function TasksPage() {
                 type="button"
                 onClick={() => setDueDate(q.v)}
                 className={cn(
-                  "px-2.5 py-1 rounded-full border",
+                  "!min-h-0 !min-w-0 px-2.5 py-1 rounded-full border",
                   dueDate === q.v ? "bg-accent text-white border-accent" : "border-border text-muted hover:text-foreground"
                 )}
               >
@@ -192,7 +192,7 @@ export default function TasksPage() {
               type="button"
               onClick={() => setUrgent((u) => !u)}
               className={cn(
-                "ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-full border",
+                "!min-h-0 !min-w-0 ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-full border",
                 urgent ? "bg-red-600 text-white border-red-600" : "border-border text-muted hover:text-foreground"
               )}
             >
@@ -248,7 +248,7 @@ export default function TasksPage() {
                     onClick={() => toggleDone(t)}
                     title={done ? "আবার খোলো" : "শেষ হয়েছে"}
                     className={cn(
-                      "mt-0.5 w-6 h-6 shrink-0 rounded-md border-2 flex items-center justify-center",
+                      "!min-h-0 !min-w-0 mt-0.5 w-6 h-6 shrink-0 rounded-md border-2 flex items-center justify-center",
                       done ? "bg-success border-success text-white" : "border-muted hover:border-accent"
                     )}
                   >

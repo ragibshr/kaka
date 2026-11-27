@@ -11,13 +11,15 @@ import {
   Wallet,
   Settings,
   Activity,
+  Building2,
   CheckSquare,
   FileText,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const navItems = [
-  { href: "/", icon: MessageCircle, label: "Chat", labelBn: "চ্যাট" },
+  { href: "/", icon: Building2, label: "Office", labelBn: "অফিস" },
+  { href: "/chat", icon: MessageCircle, label: "Chat", labelBn: "চ্যাট" },
   { href: "/tasks", icon: CheckSquare, label: "Tasks", labelBn: "টাস্ক" },
   { href: "/dashboard", icon: LayoutDashboard, label: "Dashboard", labelBn: "ড্যাশবোর্ড" },
   { href: "/lists", icon: List, label: "Lists", labelBn: "তালিকা" },

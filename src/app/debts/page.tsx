@@ -201,7 +201,7 @@ export default function DebtsPage() {
           </div>
 
           <Link
-            href="/"
+            href="/chat"
             className="flex items-center gap-1.5 px-3 py-2 bg-accent text-white text-xs md:text-sm font-medium rounded-xl hover:bg-accent-hover transition-theme shadow-sm self-start sm:self-auto"
           >
             <Plus className="w-4 h-4" />

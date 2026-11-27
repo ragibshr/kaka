@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   MessageCircle,
-  LayoutDashboard,
+  Building2,
   List,
   Brain,
   BarChart3,
@@ -13,9 +13,9 @@ import {
 import { cn } from "@/lib/utils";
 
 const navItems = [
-  { href: "/", icon: MessageCircle, label: "চ্যাট" },
+  { href: "/", icon: Building2, label: "অফিস" },
+  { href: "/chat", icon: MessageCircle, label: "চ্যাট" },
   { href: "/tasks", icon: CheckSquare, label: "টাস্ক" },
-  { href: "/dashboard", icon: LayoutDashboard, label: "ড্যাশবোর্ড" },
   { href: "/lists", icon: List, label: "তালিকা" },
   { href: "/memory", icon: Brain, label: "স্মৃতি" },
   { href: "/insights", icon: BarChart3, label: "বিশ্লেষণ" },

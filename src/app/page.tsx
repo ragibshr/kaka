@@ -1,29 +1,27 @@
 "use client";
+/* eslint-disable @typescript-eslint/no-explicit-any */
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Send, Mic, Sparkles, Loader2, History, Sun, FileText } from "lucide-react";
+import {
+  StickyNote,
+  CalendarDays,
+  Archive,
+  Presentation,
+  FileText,
+  BookHeart,
+  HandCoins,
+  Settings,
+  MessageCircle,
+  Sun,
+  type LucideIcon,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
-import { ChatBubble, type ChatChip, type UiMessage } from "@/components/chat/chat-bubble";
-import { ChatHeader } from "@/components/chat/chat-header";
 import { createClient } from "@/lib/supabase/client";
-import { CATEGORY_BN, discardEntry, reopenTask } from "@/lib/entries";
-import type { ChatApiResponse } from "@/ai/types";
+import { loadEntries, bn, money } from "@/lib/data";
+import { AdrianaPortrait, type Pose } from "@/components/office/adriana-portrait";
 
-const welcomeMessage: UiMessage = {
-  id: "welcome",
-  role: "assistant",
-  content:
-    "হ্যালো! 👋 আমি Adriana — তোমার পার্সোনাল সেক্রেটারি। দিনের যেকোনো কথা আমাকে বলো — খরচ, খাবার, কাজ, ধার, করণীয় — আমি গুছিয়ে রাখবো।",
-  timestamp: new Date(),
-};
-
-/** A pause longer than this starts a new chat session (same rule as the server). */
-const SESSION_GAP_HOURS = 3;
-
-const quickChips = ["আজকের সারাংশ", "কত খরচ হলো আজ?", "আজ কী কী কাজ বাকি?"];
-
-const timeZone = () => {
+const tz = () => {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Dubai";
   } catch {
@@ -31,312 +29,268 @@ const timeZone = () => {
   }
 };
 
-export default function ChatPage() {
-  const [messages, setMessages] = useState<UiMessage[]>([]);
-  const [historyLoaded, setHistoryLoaded] = useState(false);
-  const [hasHistory, setHasHistory] = useState(false);
-  // undefined = still loading, null = no briefing today
-  const [briefing, setBriefing] = useState<string | null | undefined>(undefined);
-  const [newReport, setNewReport] = useState(false);
-  const [input, setInput] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
+function ymd(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
 
-  // Show only the current session: walk back from the newest message and stop at the
-  // first gap longer than SESSION_GAP_HOURS (older chat lives on the history page).
+function greeting(h: number) {
+  if (h < 5) return "এত রাতে জেগে আছো?";
+  if (h < 12) return "শুভ সকাল!";
+  if (h < 15) return "শুভ দুপুর!";
+  if (h < 18) return "শুভ বিকেল!";
+  if (h < 20) return "শুভ সন্ধ্যা!";
+  return "শুভ রাত্রি!";
+}
+
+interface Summary {
+  dueToday: number;
+  overdue: number;
+  openTasks: number;
+  todaySpend: Record<string, number>;
+  weekSpend: Record<string, number>;
+  todayEntries: number;
+  lent: Record<string, number>;
+  memories: number;
+}
+
+const add = (m: Record<string, number>, c: string, v: number) => {
+  if (Number.isFinite(v)) m[c || "AED"] = (m[c || "AED"] ?? 0) + v;
+};
+const moneyText = (m: Record<string, number>) => {
+  const parts = Object.entries(m).filter(([, v]) => v).map(([c, v]) => money(Math.round(v * 100) / 100, c));
+  return parts.length ? parts.join(" + ") : money(0, "AED");
+};
+function spendOf(rows: any[]) {
+  const m: Record<string, number> = {};
+  for (const e of rows) {
+    const d = e.detail ?? {};
+    if (e.category === "food" && d.cost != null) add(m, d.currency, Number(d.cost));
+    if (e.category === "finance" && d.type === "expense") add(m, d.currency, Number(d.amount));
+  }
+  return m;
+}
+
+interface DeskObject {
+  href: string;
+  icon: LucideIcon;
+  label: string;
+  object: string;
+  info?: string;
+  tint: string; // icon tile colours
+}
+
+export default function OfficePage() {
+  const [s, setS] = useState<Summary | null>(null);
+  const [briefingReady, setBriefingReady] = useState(false);
+  const [hour, setHour] = useState(() => new Date().getHours());
+
+  useEffect(() => {
+    const t = setInterval(() => setHour(new Date().getHours()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+
   useEffect(() => {
     const supabase = createClient();
-    (async () => {
-      const { data: rows } = await supabase
-        .from("messages")
-        .select("id, role, content, provider, created_at")
-        .is("deleted_at", null)
-        .order("created_at", { ascending: false })
-        .limit(60);
-      const session: NonNullable<typeof rows> = [];
-      let prev = Date.now();
-      for (const m of rows ?? []) {
-        const t = Date.parse(m.created_at);
-        if ((prev - t) / 3_600_000 > SESSION_GAP_HOURS) break;
-        session.push(m);
-        prev = t;
-      }
-      const list = session.reverse();
-      const userIds = list.filter((m) => m.role === "user").map((m) => m.id);
-      const chipsByMsg: Record<string, UiMessage["chips"]> = {};
-      if (userIds.length) {
-        const { data: entries } = await supabase
-          .from("entries")
-          .select("id, category, source_message_id")
-          .in("source_message_id", userIds)
-          .is("deleted_at", null);
-        for (const e of entries ?? []) {
-          const key = e.source_message_id as string;
-          (chipsByMsg[key] ??= []).push({ entryId: e.id, label: CATEGORY_BN[e.category] ?? e.category });
-        }
-      }
-      setMessages(
-        list.map((m) => ({
-          id: m.id,
-          role: m.role,
-          content: m.content,
-          provider: m.provider,
-          timestamp: new Date(m.created_at),
-          chips: chipsByMsg[m.id],
-        }))
-      );
-      setHasHistory((rows?.length ?? 0) > list.length);
-      setHistoryLoaded(true);
-    })();
+    const now = new Date();
+    const today = ymd(now);
+    const dayStart = new Date(now);
+    dayStart.setHours(0, 0, 0, 0);
+    const weekStart = new Date(dayStart);
+    weekStart.setDate(weekStart.getDate() - weekStart.getDay()); // Sunday
 
-    // Morning briefing (created on the first open of the day)
+    Promise.all([
+      supabase.from("tasks").select("due_date").eq("status", "open").is("deleted_at", null),
+      loadEntries(supabase, { from: weekStart.toISOString(), limit: 1000 }),
+      supabase.from("debts").select("amount, currency").eq("status", "open").eq("direction", "lent").is("deleted_at", null),
+      supabase.from("memories").select("id", { count: "exact", head: true }).eq("status", "approved").is("deleted_at", null),
+    ]).then(([tasks, week, debts, mem]) => {
+      const open = tasks.data ?? [];
+      const todayRows = week.filter((e) => new Date(e.occurred_at) >= dayStart);
+      const lent: Record<string, number> = {};
+      for (const d of debts.data ?? []) add(lent, d.currency, Number(d.amount));
+      setS({
+        dueToday: open.filter((t) => t.due_date === today).length,
+        overdue: open.filter((t) => t.due_date && t.due_date < today).length,
+        openTasks: open.length,
+        todaySpend: spendOf(todayRows),
+        weekSpend: spendOf(week),
+        todayEntries: todayRows.filter((e) => e.category !== "task").length,
+        lent,
+        memories: mem.count ?? 0,
+      });
+    });
+
+    // Prepare today's briefing in the background so the chat opens instantly
     fetch("/api/briefing", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ timeZone: timeZone() }),
+      body: JSON.stringify({ timeZone: tz() }),
     })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setBriefing(d?.briefing ?? null))
-      .catch(() => setBriefing(null))
-      .finally(() => {
-        // Once a day: write last week's report if it is due (normally Sunday morning)
-        const key = `kaka-weekly-check-${new Date().toDateString()}`;
-        try {
-          if (localStorage.getItem(key)) return;
-          localStorage.setItem(key, "1");
-        } catch {
-          /* storage unavailable — just check */
-        }
-        fetch("/api/weekly-report", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ timeZone: timeZone(), mode: "auto" }),
-        })
-          .then((r) => (r.ok ? r.json() : null))
-          .then((d) => d?.created && setNewReport(true))
-          .catch(() => null);
-      });
+      .then((d) => setBriefingReady(Boolean(d?.briefing)))
+      .catch(() => null);
   }, []);
 
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, isLoading]);
+  // Adriana's pose follows the situation
+  const pose: Pose = useMemo(() => {
+    if (!s) return "welcome";
+    if (s.overdue > 0) return "thinking";
+    if (s.openTasks === 0 && s.todayEntries > 0) return "happy";
+    if (hour < 11) return "welcome";
+    return "writing";
+  }, [s, hour]);
 
-  const sendText = useCallback(
-    async (raw: string) => {
-      const text = raw.trim();
-      if (!text || isLoading) return;
-      const tempId = `local-${crypto.randomUUID()}`;
-      setMessages((prev) => [...prev, { id: tempId, role: "user", content: text, timestamp: new Date() }]);
-      setInput("");
-      setIsLoading(true);
+  const line = useMemo(() => {
+    if (!s) return "এক মিনিট, আজকের ফাইলগুলো দেখছি...";
+    const parts: string[] = [];
+    if (s.overdue) parts.push(`${bn(s.overdue)}টা কাজের সময় পেরিয়ে গেছে`);
+    if (s.dueToday) parts.push(`আজ ${bn(s.dueToday)}টা কাজ বাকি`);
+    if (!s.overdue && !s.dueToday) parts.push(s.openTasks ? "আজকের জন্য কোনো কাজ নেই" : "সব কাজ শেষ, দারুণ!");
+    if (Object.keys(s.todaySpend).length) parts.push(`আজ খরচ ${moneyText(s.todaySpend)}`);
+    return parts.join(" · ") + "।";
+  }, [s]);
 
-      try {
-        const res = await fetch("/api/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text, timeZone: timeZone() }),
-        });
-        if (res.status === 401) {
-          window.location.href = "/auth";
-          return;
-        }
-        const data = (await res.json()) as ChatApiResponse;
-        setMessages((prev) => [
-          ...prev.map((m) =>
-            m.id === tempId
-              ? {
-                  ...m,
-                  id: data.userMessageId ?? tempId,
-                  chips: data.saved?.map((s) => ({ entryId: s.entryId, label: s.label, reopenTaskId: s.reopenTaskId })),
-                }
-              : m
-          ),
-          {
-            id: data.assistantMessageId ?? `local-${crypto.randomUUID()}`,
-            role: "assistant",
-            content: data.reply ?? data.error ?? "কিছু একটা সমস্যা হয়েছে।",
-            provider: data.model,
-            timestamp: new Date(),
-            failed: !res.ok,
-          },
-        ]);
-      } catch {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `local-${crypto.randomUUID()}`,
-            role: "assistant",
-            content: "ইন্টারনেট সংযোগে সমস্যা। আবার চেষ্টা করো।",
-            timestamp: new Date(),
-            failed: true,
-          },
-        ]);
-      } finally {
-        setIsLoading(false);
-        inputRef.current?.focus();
-      }
+  const objects: DeskObject[] = [
+    {
+      href: "/tasks",
+      icon: StickyNote,
+      label: "টাস্ক",
+      object: "স্টিকি নোট বোর্ড",
+      info: s ? (s.openTasks ? `${bn(s.openTasks)}টা খোলা` : "সব শেষ") : undefined,
+      tint: "bg-amber-100 text-amber-800 border-amber-300",
     },
-    [isLoading]
-  );
-
-  const handleUndo = useCallback(async (chip: ChatChip) => {
-    const entryId = chip.entryId;
-    try {
-      if (chip.reopenTaskId) await reopenTask(createClient(), chip.reopenTaskId);
-      else await discardEntry(createClient(), entryId);
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.chips?.some((c) => c.entryId === entryId)
-            ? { ...m, chips: m.chips.map((c) => (c.entryId === entryId ? { ...c, undone: true } : c)) }
-            : m
-        )
-      );
-    } catch {
-      alert("বাতিল করা গেল না, আবার চেষ্টা করো।");
-    }
-  }, []);
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      sendText(input);
-    }
-  };
-
-  const shown =
-    historyLoaded && messages.length === 0 && briefing === null ? [welcomeMessage] : messages;
+    {
+      href: "/dashboard",
+      icon: CalendarDays,
+      label: "ড্যাশবোর্ড",
+      object: "ডেস্ক ক্যালেন্ডার",
+      info: s ? `আজ ${bn(s.todayEntries)}টা এন্ট্রি` : undefined,
+      tint: "bg-sky-100 text-sky-800 border-sky-300",
+    },
+    {
+      href: "/lists",
+      icon: Archive,
+      label: "তালিকা",
+      object: "ফাইল কেবিনেট",
+      info: "সব এন্ট্রি",
+      tint: "bg-orange-100 text-orange-900 border-orange-300",
+    },
+    {
+      href: "/insights",
+      icon: Presentation,
+      label: "বিশ্লেষণ",
+      object: "চার্ট বোর্ড",
+      info: s ? `এই সপ্তাহে ${moneyText(s.weekSpend)}` : undefined,
+      tint: "bg-emerald-100 text-emerald-800 border-emerald-300",
+    },
+    {
+      href: "/reports",
+      icon: FileText,
+      label: "রিপোর্ট",
+      object: "রিপোর্ট ফোল্ডার",
+      info: "সাপ্তাহিক",
+      tint: "bg-indigo-100 text-indigo-800 border-indigo-300",
+    },
+    {
+      href: "/debts",
+      icon: HandCoins,
+      label: "ধার",
+      object: "ধারের খাতা",
+      info: s ? (Object.keys(s.lent).length ? `পাবো ${moneyText(s.lent)}` : "কোনো পাওনা নেই") : undefined,
+      tint: "bg-teal-100 text-teal-800 border-teal-300",
+    },
+    {
+      href: "/memory",
+      icon: BookHeart,
+      label: "স্মৃতি",
+      object: "ডায়েরি",
+      info: s ? `${bn(s.memories)}টা কথা মনে রাখা` : undefined,
+      tint: "bg-rose-100 text-rose-800 border-rose-300",
+    },
+    {
+      href: "/settings",
+      icon: Settings,
+      label: "সেটিংস",
+      object: "অফিসের সুইচবোর্ড",
+      tint: "bg-slate-100 text-slate-700 border-slate-300",
+    },
+  ];
 
   return (
-    <div className="flex flex-col h-full">
-      <ChatHeader />
-
-      <div className="flex-1 overflow-y-auto px-4 py-6 space-y-4 pb-32 md:pb-6">
-        {hasHistory && (
-          <div className="flex justify-center">
-            <Link
-              href="/history"
-              className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-accent px-3 py-1.5 rounded-full border border-border bg-white"
-            >
-              <History className="w-3.5 h-3.5" /> আগের কথোপকথন
-            </Link>
-          </div>
-        )}
-
-        {/* Morning briefing */}
-        {briefing === undefined && (
-          <div className="flex items-center gap-2 text-xs text-muted bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 max-w-[85%] md:max-w-[65%]">
-            <Loader2 className="w-4 h-4 animate-spin text-amber-600" /> Adriana আজকের ব্রিফিং দেখছে...
-          </div>
-        )}
-        {briefing && (
-          <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 max-w-[90%] md:max-w-[70%]">
-            <div className="flex items-center gap-2 mb-2 text-xs font-semibold text-amber-800">
-              <Sun className="w-4 h-4" /> সকালের ব্রিফিং
-            </div>
-            <p className="text-[15px] text-foreground whitespace-pre-wrap" style={{ lineHeight: "1.65" }}>
-              {briefing}
-            </p>
-          </div>
-        )}
-
-        {newReport && (
-          <Link
-            href="/reports"
-            className="flex items-center gap-3 bg-blue-50 border border-blue-200 rounded-2xl px-4 py-3 max-w-[90%] md:max-w-[70%]"
-          >
-            <FileText className="w-5 h-5 text-blue-700 shrink-0" />
-            <span className="text-sm text-foreground">
-              <strong>গত সপ্তাহের রিপোর্ট তৈরি হয়েছে।</strong> দেখতে এখানে চাপো →
-            </span>
+    <div className="flex-1 overflow-y-auto bg-gradient-to-b from-amber-50/70 via-white to-white pb-24 md:pb-8">
+      <div className="max-w-5xl mx-auto md:p-8 md:grid md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-8 md:items-start">
+        {/* Adriana at her desk */}
+        <section className="relative md:sticky md:top-8">
+          <Link href="/chat" aria-label="Adriana-র সাথে কথা বলো" className="block">
+            <AdrianaPortrait
+              pose={pose}
+              className="h-[52vh] min-h-[340px] max-h-[560px] md:h-[600px] md:max-h-none md:rounded-3xl md:shadow-lg"
+            />
           </Link>
-        )}
-
-        {!historyLoaded && (
-          <div className="flex justify-center py-10 text-muted">
-            <Loader2 className="w-5 h-5 animate-spin" />
+          {/* name plate */}
+          <div className="absolute top-3 left-3 bg-white/90 backdrop-blur px-3 py-1.5 rounded-lg shadow-sm border border-amber-200">
+            <p className="text-sm font-bold text-foreground leading-tight">Adriana</p>
+            <p className="text-[11px] text-muted leading-tight">পার্সোনাল সেক্রেটারি</p>
           </div>
-        )}
-        {shown.map((msg) => (
-          <ChatBubble key={msg.id} message={msg} onUndo={handleUndo} />
-        ))}
+          <Link
+            href="/settings"
+            aria-label="সেটিংস"
+            className="md:hidden absolute top-3 right-3 w-10 h-10 rounded-full bg-white/90 backdrop-blur flex items-center justify-center shadow-sm"
+          >
+            <Settings className="w-5 h-5 text-slate-700" />
+          </Link>
 
-        {isLoading && (
-          <div className="flex items-start gap-3 max-w-[85%]">
-            <div className="w-8 h-8 rounded-full bg-accent flex items-center justify-center flex-shrink-0">
-              <span className="text-white text-sm font-bold">A</span>
-            </div>
-            <div className="bg-kaka-bubble rounded-2xl rounded-tl-md px-4 py-3">
-              <div className="flex gap-1">
-                <span className="w-2 h-2 bg-muted rounded-full animate-bounce [animation-delay:0ms]" />
-                <span className="w-2 h-2 bg-muted rounded-full animate-bounce [animation-delay:150ms]" />
-                <span className="w-2 h-2 bg-muted rounded-full animate-bounce [animation-delay:300ms]" />
+          {/* speech bubble */}
+          <div className="absolute left-3 right-3 bottom-3 md:left-4 md:right-4 md:bottom-4 animate-bubble-in">
+            <div className="relative bg-white rounded-2xl shadow-lg border border-amber-200 px-4 py-3">
+              <p className="text-[15px] font-semibold text-foreground">{greeting(hour)}</p>
+              <p className="text-sm text-foreground/80 mt-0.5">{line}</p>
+              <div className="flex flex-wrap gap-2 mt-3">
+                <Link
+                  href="/chat"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-accent text-white text-sm font-medium shadow-sm"
+                >
+                  <MessageCircle className="w-4 h-4" /> কথা বলো
+                </Link>
+                {briefingReady && (
+                  <Link
+                    href="/chat"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-sm font-medium"
+                  >
+                    <Sun className="w-4 h-4" /> আজকের ব্রিফিং
+                  </Link>
+                )}
               </div>
             </div>
           </div>
-        )}
+        </section>
 
-        <div ref={messagesEndRef} />
-      </div>
-
-      {historyLoaded && messages.length <= 1 && (
-        <div className="px-4 pb-2 flex gap-2 flex-wrap">
-          {quickChips.map((chip) => (
-            <button
-              key={chip}
-              onClick={() => sendText(chip)}
-              className="px-3 py-2 text-sm bg-accent-light text-accent rounded-full hover:bg-accent hover:text-white transition-all"
-            >
-              <Sparkles className="w-3 h-3 inline mr-1" />
-              {chip}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div className="border-t border-border bg-white p-3 mb-16 md:mb-0">
-        <div className="flex items-end gap-2 max-w-3xl mx-auto">
-          <div className="flex-1 relative">
-            <textarea
-              ref={inputRef}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="তোমার কথা লেখো..."
-              rows={1}
-              className={cn(
-                "w-full resize-none rounded-2xl border border-border bg-surface px-4 py-3",
-                "text-foreground placeholder:text-muted",
-                "focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent",
-                "max-h-32 min-h-[48px] text-[16px]"
-              )}
-              style={{ lineHeight: "1.5" }}
-            />
+        {/* Desk objects */}
+        <section className="px-4 pt-5 md:p-0">
+          <div className="hidden md:block mb-5">
+            <h1 className="text-2xl font-bold text-foreground">Adriana-র অফিস</h1>
+            <p className="text-sm text-muted">যেটা দরকার, ডেস্ক থেকে তুলে নাও</p>
           </div>
-
-          {/* Voice input arrives in step 6 */}
-          <button
-            disabled
-            className="w-11 h-11 rounded-full bg-surface border border-border flex items-center justify-center text-muted opacity-50 cursor-not-allowed"
-            title="ভয়েস ইনপুট (শীঘ্রই আসছে)"
-          >
-            <Mic className="w-5 h-5" />
-          </button>
-
-          <button
-            onClick={() => sendText(input)}
-            disabled={!input.trim() || isLoading}
-            className={cn(
-              "w-11 h-11 rounded-full flex items-center justify-center transition-all",
-              input.trim() && !isLoading
-                ? "bg-accent text-white hover:bg-accent-hover shadow-md"
-                : "bg-surface-2 text-muted cursor-not-allowed"
-            )}
-          >
-            <Send className="w-5 h-5" />
-          </button>
-        </div>
+          <h2 className="md:hidden text-sm font-semibold text-muted mb-3">Adriana-র ডেস্ক</h2>
+          <div className="grid grid-cols-2 lg:grid-cols-2 gap-3">
+            {objects.map((o) => (
+              <Link
+                key={o.href}
+                href={o.href}
+                className="group bg-white rounded-2xl border border-border border-b-4 border-b-[#C8A27A] p-3.5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all flex items-start gap-3"
+              >
+                <span className={cn("w-11 h-11 shrink-0 rounded-xl border flex items-center justify-center", o.tint)}>
+                  <o.icon className="w-6 h-6" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[15px] font-semibold text-foreground leading-tight">{o.label}</span>
+                  <span className="block text-[11px] text-muted leading-tight mt-0.5">{o.object}</span>
+                  {o.info && <span className="block text-xs text-foreground/80 mt-1 truncate">{o.info}</span>}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
       </div>
     </div>
   );

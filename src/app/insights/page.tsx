@@ -105,7 +105,7 @@ export default function InsightsPage() {
             <h3 className="text-base font-semibold text-foreground">এখনো বিশ্লেষণের মতো তথ্য নেই</h3>
             <p className="text-xs text-muted">
               কয়েকদিন{" "}
-              <Link href="/" className="text-accent font-medium">
+              <Link href="/chat" className="text-accent font-medium">
                 চ্যাটে
               </Link>{" "}
               খরচ, খাবার, কাজের কথা লেখো — এখানে হিসাব আর চার্ট দেখা যাবে।

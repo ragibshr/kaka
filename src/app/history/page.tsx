@@ -91,7 +91,7 @@ export default function HistoryPage() {
   return (
     <div className="flex flex-col h-full">
       <header className="flex items-center gap-3 px-4 py-3 border-b border-border bg-white/95 backdrop-blur-md sticky top-0 z-40">
-        <Link href="/" className="w-10 h-10 rounded-full flex items-center justify-center text-muted hover:text-foreground hover:bg-surface">
+        <Link href="/chat" className="w-10 h-10 rounded-full flex items-center justify-center text-muted hover:text-foreground hover:bg-surface">
           <ArrowLeft className="w-5 h-5" />
         </Link>
         <div>

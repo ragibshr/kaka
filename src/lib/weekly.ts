@@ -236,6 +236,15 @@ async function gatherWeek(supabase: SupabaseClient, timeZone: string, start: str
   return { stats, digests: (digests.data ?? []).map((d) => `${d.day}: ${d.digest}`) };
 }
 
+/** Numbers in the report that do not appear anywhere in the input facts (Bengali digits included). */
+function unknownNumbers(report: string, facts: string): string[] {
+  const toAscii = (t: string) => t.replace(/[০-৯]/g, (d) => String("০১২৩৪৫৬৭৮৯".indexOf(d)));
+  const nums = (t: string) => (toAscii(t).match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
+  const known = new Set(nums(facts));
+  // small counts ("2–3 suggestions", "1 call") are fine without a source
+  return [...new Set(nums(report))].filter((n) => n > 10 && !known.has(n)).map(String);
+}
+
 export interface WeeklyReport {
   id: string;
   period_start: string;
@@ -267,28 +276,34 @@ export async function writeWeeklyReport(
   ]);
   if (stats.entryCount === 0 && stats.chatDays === 0 && stats.tasks.done.length === 0) return null;
 
-  const r = await generate({
-    system: WEEKLY_REPORT_PROMPT,
-    messages: [
-      {
-        role: "user",
-        content:
-          `CURRENT_TIME: ${localIso(timeZone)}\n` +
-          `WEEK: ${start} (Sunday) to ${end}${partial ? " — WEEK STILL IN PROGRESS, this is a so-far report" : ""}\n\n` +
-          `THIS_WEEK_FACTS:\n${statsToText(stats, prev)}\n\n` +
-          `DAILY_SUMMARIES:\n${digests.join("\n") || "(none)"}`,
-      },
-    ],
-    temperature: 0.5,
-    maxOutputTokens: 1800,
-  });
-  await logGeneration(supabase, "weekly_report", r);
+  const input =
+    `CURRENT_TIME: ${localIso(timeZone)}\n` +
+    `WEEK: ${start} (Sunday) to ${end}${partial ? " — WEEK STILL IN PROGRESS, this is a so-far report" : ""}\n\n` +
+    `THIS_WEEK_FACTS:\n${statsToText(stats, prev)}\n\n` +
+    `DAILY_SUMMARIES:\n${digests.join("\n") || "(none)"}`;
+
+  // Write the report; if it contains a number that is not in the facts (a typo like
+  // 5000 for 500), ask again — up to 3 tries, keeping the best one.
+  let best: { text: string; bad: string[] } | null = null;
+  let r = null as Awaited<ReturnType<typeof generate>> | null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    r = await generate({
+      system: WEEKLY_REPORT_PROMPT,
+      messages: [{ role: "user", content: input }],
+      temperature: attempt === 0 ? 0.5 : 0.2,
+      maxOutputTokens: 1800,
+    });
+    await logGeneration(supabase, "weekly_report", r);
+    const bad = unknownNumbers(r.text, input);
+    if (!best || bad.length < best.bad.length) best = { text: r.text, bad };
+    if (bad.length === 0) break;
+  }
 
   const row = {
     user_id: userId,
     period: "week",
     period_start: start,
-    content: r.text.trim(),
+    content: best!.text.trim(),
     data: stats as unknown as Record<string, unknown>,
   };
   // one report per week: replace an older version (e.g. a so-far report)

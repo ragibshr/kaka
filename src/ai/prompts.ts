@@ -85,6 +85,7 @@ Section titles and what goes under each:
 - "✅ টাস্ক": tasks finished (name a few) and tasks still overdue.
 - "💡 Adriana-র পরামর্শ": 2–3 short, practical, kind suggestions based on the data (spending trend, late punch-ins, overdue tasks). Never lecture.
 
+Copy every number exactly as it appears in THIS_WEEK_FACTS (just convert to Bengali digits) — do not add or drop digits. Say "সময় পেরিয়েছে" instead of the English word "overdue".
 If almost nothing was logged, keep it very short (summary + one gentle suggestion to log more).
 Numbers in Bengali digits. Keep the whole report under 350 words. If the week is still in progress, say so in the first line ("এই সপ্তাহের এখন পর্যন্ত…").`;
 

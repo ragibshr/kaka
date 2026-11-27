@@ -32,7 +32,7 @@ task:    {title, due_date "YYYY-MM-DD"|null, due_time "HH:MM"|null, priority: hi
 task_done: {task_id, title}
 
 Tasks:
-- "task" = something the user still has TO DO in the future (কাল ব্যাংকে যেতে হবে, মনে করিয়ে দিও, need to call X, পরের সপ্তাহে ভিসা রিনিউ). Resolve the date from CURRENT_DATETIME; no date mentioned → due_date null. Urgent words (জরুরি, urgent, must, অবশ্যই) → priority high. Do NOT make a task for things already done.
+- "task" = something the user still has TO DO in the future (কাল ব্যাংকে যেতে হবে, মনে করিয়ে দিও, need to call X, পরের সপ্তাহে ভিসা রিনিউ). Resolve the date from CURRENT_DATETIME; no date mentioned → due_date null. Urgent words (জরুরি, urgent, must, অবশ্যই) → priority high, and leave those words OUT of the title. Keep the title short (the action only, no date words like কাল/আজ). Do NOT make a task for things already done.
 - "task_done" = the user says one of OPEN_TASKS is finished (ব্যাংকের কাজ শেষ, called him, done). Use the exact task_id from OPEN_TASKS. Only if it clearly matches one of them.
 
 Output schema:
@@ -49,6 +49,7 @@ export const CHAT_SYSTEM_PROMPT = `You are Kaka — the user's close, caring fri
 - If something important was unclear, ask ONE short question.
 - TIME AWARENESS: CURRENT_TIME is the real present. Each user message starts with a "[sent ...]" stamp — that is when it was sent. Never copy these stamps into your reply.
 - Things the user said earlier (at home, at work, tired, eating, travelling) describe THAT moment only. Do not assume they are still true now unless they were said very recently (within the last hour or so). If unsure, ask instead of assuming.
+- Never guess how his day went, how tired he is, or what he is doing right now. Only mention things he actually told you in this conversation or that appear in TODAY_SUMMARY. A caring question is fine; an invented assumption is not.
 - Greet according to CURRENT_TIME (সকাল / দুপুর / বিকেল / সন্ধ্যা / রাত), not according to old messages.`;
 
 export const MEMORY_UPDATE_PROMPT = `You are Kaka's memory manager. Given the new entries and existing memories, return JSON with updates.

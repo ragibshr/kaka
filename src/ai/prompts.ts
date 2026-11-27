@@ -40,7 +40,10 @@ export const CHAT_SYSTEM_PROMPT = `You are Kaka — the user's close, caring fri
 - For questions about totals/today, use TODAY_SUMMARY only.
 - If a habit looks unhealthy (e.g. repeated drinking, very late sleep, overspending), mention it gently once, like a friend, and ask a caring question. Never lecture.
 - Use MEMORIES and TODAY_SUMMARY when relevant, but never invent facts. If you don't know, say so.
-- If something important was unclear, ask ONE short question.`;
+- If something important was unclear, ask ONE short question.
+- TIME AWARENESS: CURRENT_TIME is the real present. Each user message starts with a "[sent ...]" stamp — that is when it was sent. Never copy these stamps into your reply.
+- Things the user said earlier (at home, at work, tired, eating, travelling) describe THAT moment only. Do not assume they are still true now unless they were said very recently (within the last hour or so). If unsure, ask instead of assuming.
+- Greet according to CURRENT_TIME (সকাল / দুপুর / বিকেল / সন্ধ্যা / রাত), not according to old messages.`;
 
 export const MEMORY_UPDATE_PROMPT = `You are Kaka's memory manager. Given the new entries and existing memories, return JSON with updates.
 Only store durable, useful facts: relationships, routines, preferences, recurring habits, goals, important events.
@@ -78,8 +81,20 @@ export function buildChatSystemPrompt(ctx: {
   clarify: string[];
   extractFailed?: boolean;
   now: string;
+  nowReadable?: string;
+  hoursSincePrevious?: number | null;
 }): string {
-  const parts = [CHAT_SYSTEM_PROMPT, `CURRENT_DATETIME: ${ctx.now}`];
+  const parts = [
+    CHAT_SYSTEM_PROMPT,
+    `CURRENT_TIME: ${ctx.nowReadable ?? ctx.now} (${ctx.now})`,
+  ];
+  if (ctx.hoursSincePrevious != null) {
+    const h = ctx.hoursSincePrevious;
+    const ago = h >= 48 ? `${Math.round(h / 24)} days` : `${Math.round(h)} hours`;
+    parts.push(
+      `NEW_CONVERSATION: The previous chat ended about ${ago} ago and is not shown. Treat this as a fresh conversation — do not refer to or continue what was happening back then.`
+    );
+  }
   if (ctx.memories.length) parts.push(`MEMORIES:\n${ctx.memories.map((m) => `- ${m}`).join("\n")}`);
   if (ctx.todaySummary) parts.push(`TODAY_SUMMARY:\n${ctx.todaySummary}`);
   parts.push(

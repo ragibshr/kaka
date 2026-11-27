@@ -15,6 +15,23 @@ const Body = z.object({
   inputMode: z.enum(["text", "voice"]).optional(),
 });
 
+/** A pause longer than this starts a fresh conversation for the model. */
+const SESSION_GAP_HOURS = 3;
+
+/** "Thu 27 Nov 2026, 19:33" in the user's timezone */
+function stamp(iso: string, timeZone: string): string {
+  return new Date(iso).toLocaleString("en-GB", {
+    timeZone,
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
 export async function POST(request: NextRequest) {
   const auth = await requireUser();
   if (!auth.ok) return auth.response;
@@ -60,7 +77,7 @@ export async function POST(request: NextRequest) {
     const [history, memories, todaySummary] = await Promise.all([
       supabase
         .from("messages")
-        .select("role, content")
+        .select("role, content, created_at")
         .eq("conversation_id", conversationId)
         .is("deleted_at", null)
         .order("created_at", { ascending: false })
@@ -76,12 +93,31 @@ export async function POST(request: NextRequest) {
       buildTodaySummary(supabase, timeZone),
     ]);
 
-    const messages: ChatMessage[] = (history.data ?? [])
-      .reverse()
-      .map((m) => ({ role: m.role as ChatMessage["role"], content: m.content }));
+    // Only the current "session" goes to the model as chat turns: walk back from the
+    // newest message and stop at the first gap longer than SESSION_GAP_HOURS.
+    // Older chat is NOT the present — the model must not assume he is still at home, etc.
+    const rows = (history.data ?? []).slice(); // newest first
+    const session: typeof rows = [];
+    for (let i = 0; i < rows.length; i++) {
+      if (i > 0) {
+        const gapH = (Date.parse(rows[i - 1].created_at) - Date.parse(rows[i].created_at)) / 3_600_000;
+        if (gapH > SESSION_GAP_HOURS) break;
+      }
+      session.push(rows[i]);
+    }
+    const previous = rows[session.length]; // last message before this session, if any
+    const hoursSincePrevious = previous
+      ? (Date.now() - Date.parse(previous.created_at)) / 3_600_000
+      : null;
+
+    const messages: ChatMessage[] = session.reverse().map((m) => ({
+      role: m.role as ChatMessage["role"],
+      // Stamp user turns with their local send time so "now" is never confused with earlier
+      content: m.role === "user" ? `[sent ${stamp(m.created_at, timeZone)}] ${m.content}` : m.content,
+    }));
     // Gemini needs the conversation to start with a user turn
     while (messages.length && messages[0].role !== "user") messages.shift();
-    if (!messages.length) messages.push({ role: "user", content: text });
+    if (!messages.length) messages.push({ role: "user", content: `[sent ${stamp(new Date().toISOString(), timeZone)}] ${text}` });
 
     const system = buildChatSystemPrompt({
       memories: (memories.data ?? []).map((m) => m.content),
@@ -90,6 +126,8 @@ export async function POST(request: NextRequest) {
       clarify,
       extractFailed,
       now: localIso(timeZone),
+      nowReadable: stamp(new Date().toISOString(), timeZone),
+      hoursSincePrevious,
     });
 
     const reply = await generate({ system, messages });

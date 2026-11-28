@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { loadEntries, bn, money } from "@/lib/data";
 import { AdrianaPortrait, type Pose } from "@/components/office/adriana-portrait";
+import { SetupCard } from "@/components/pwa/setup-card";
 
 const tz = () => {
   try {
@@ -271,6 +272,9 @@ export default function OfficePage() {
           <div className="hidden md:block mb-5">
             <h1 className="text-2xl font-bold text-foreground">Adriana-র অফিস</h1>
             <p className="text-sm text-muted">যেটা দরকার, ডেস্ক থেকে তুলে নাও</p>
+          </div>
+          <div className="mb-3">
+            <SetupCard />
           </div>
           <h2 className="md:hidden text-sm font-semibold text-muted mb-3">Adriana-র ডেস্ক</h2>
           <div className="grid grid-cols-2 lg:grid-cols-2 gap-3">

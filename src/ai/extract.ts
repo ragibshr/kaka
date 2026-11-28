@@ -5,6 +5,11 @@ import { generate, parseJson } from "./gemini";
 import { EXTRACTION_SYSTEM_PROMPT, buildExtractionUserContent } from "./prompts";
 import type { SavedItem } from "./types";
 import { localDate } from "@/lib/time";
+import { autoRemindAt, localToUtc } from "@/lib/reminders";
+import type { UserSettings } from "@/lib/settings";
+
+export type Project = { id: string; name: string };
+const SPEND: [string, ...string[]] = ["food", "groceries", "transport", "rent", "bills", "shopping", "health", "family", "home", "fun", "other"];
 
 const num = z.preprocess((v) => {
   if (v === null || v === undefined || v === "") return null;
@@ -39,10 +44,10 @@ export type ExtractedItem = z.infer<typeof Item>;
 
 export type OpenTask = { id: string; title: string; due_date: string | null };
 
-export async function extractItems(message: string, timeZone: string, openTasks: OpenTask[] = []) {
+export async function extractItems(message: string, timeZone: string, openTasks: OpenTask[] = [], projects: Project[] = []) {
   const result = await generate({
     system: EXTRACTION_SYSTEM_PROMPT,
-    messages: [{ role: "user", content: buildExtractionUserContent(message, timeZone, openTasks) }],
+    messages: [{ role: "user", content: buildExtractionUserContent(message, timeZone, openTasks, projects.map((p) => p.name)) }],
     json: true,
   });
   let items: ExtractedItem[] = [];
@@ -77,7 +82,10 @@ function validIso(v: string | null | undefined): string {
 }
 
 /** Build the detail-table row + a short Bengali label for the chip. */
-function detailFor(item: ExtractedItem, occurredAt: string, timeZone: string) {
+type Ctx = { timeZone: string; projects: Project[]; settings?: UserSettings };
+
+function detailFor(item: ExtractedItem, occurredAt: string, ctx: Ctx) {
+  const timeZone = ctx.timeZone;
   const f = item.fields;
   switch (item.category) {
     case "work": {
@@ -112,8 +120,15 @@ function detailFor(item: ExtractedItem, occurredAt: string, timeZone: string) {
     case "finance": {
       const amount = num.parse(f.amount);
       if (amount === null) return null;
-      const type = oneOf(["expense", "income", "transfer"], "expense").parse(f.type);
+      const type = oneOf(["expense", "income", "remittance", "transfer"], "expense").parse(f.type);
       const cur = currency.parse(f.currency);
+      const projName = str.parse(f.project)?.toLowerCase();
+      const project = projName ? ctx.projects.find((p) => p.name.toLowerCase() === projName || p.name.toLowerCase().includes(projName) || projName.includes(p.name.toLowerCase())) : undefined;
+      let amountBdt = type === "remittance" ? num.parse(f.amount_bdt) : null;
+      let rate = type === "remittance" ? num.parse(f.rate) : null;
+      if (type === "remittance" && amountBdt == null && rate != null) amountBdt = Math.round(amount * rate);
+      if (type === "remittance" && rate == null && amountBdt != null && amount > 0) rate = Math.round((amountBdt / amount) * 100) / 100;
+      const category = type === "expense" ? oneOf(SPEND, "other").parse(f.category) : null;
       return {
         table: "finance_logs",
         row: {
@@ -121,11 +136,15 @@ function detailFor(item: ExtractedItem, occurredAt: string, timeZone: string) {
           type,
           amount,
           currency: cur,
+          category,
+          amount_bdt: amountBdt,
+          rate,
+          project_id: type === "expense" ? project?.id ?? null : null,
           counterparty: str.parse(f.counterparty),
           note: str.parse(f.note),
           tag: str.parse(f.tag),
         },
-        label: `${type === "income" ? "আয়" : type === "transfer" ? "ট্রান্সফার" : "খরচ"} ${amount} ${cur}`,
+        label: `${type === "income" ? "আয়" : type === "transfer" ? "ট্রান্সফার" : type === "remittance" ? "দেশে পাঠানো" : "খরচ"} ${amount} ${cur}${project ? ` · ${project.name}` : ""}`,
       };
     }
     case "debt": {
@@ -201,16 +220,39 @@ function detailFor(item: ExtractedItem, occurredAt: string, timeZone: string) {
       if (!title) return null;
       const due = str.parse(f.due_date);
       const dueDate = due && /^\d{4}-\d{2}-\d{2}/.test(due) ? due.slice(0, 10) : null;
+      const dueTime = dueDate ? time.parse(f.due_time) : null;
+      // explicit "remind me at …" wins; otherwise the automatic rule from settings
+      const rawRemind = str.parse(f.remind_at);
+      const m = rawRemind?.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{1,2}:\d{2})/);
+      let remindAt: string | null = null;
+      if (m) {
+        const at = localToUtc(m[1], m[2].padStart(5, "0"), timeZone);
+        if (at.getTime() > Date.now() - 60000) remindAt = at.toISOString();
+      }
+      if (!remindAt && !m) {
+        remindAt = autoRemindAt(
+          { due_date: dueDate, due_time: dueTime },
+          {
+            timeZone,
+            reminderTime: ctx.settings?.reminder_time ?? "09:00",
+            minutesBefore: ctx.settings?.reminder_minutes_before ?? 30,
+          }
+        );
+      }
+      const remindLabel = m && remindAt
+        ? ` 🔔 ${new Date(remindAt).toLocaleTimeString("bn-BD", { hour: "numeric", minute: "2-digit", timeZone })}`
+        : "";
       return {
         table: "tasks",
         row: {
           title,
           due_date: dueDate,
-          due_time: dueDate ? time.parse(f.due_time) : null,
+          due_time: dueTime,
           priority: oneOf(["high", "normal", "low"], "normal").parse(f.priority),
           notes: str.parse(f.notes),
+          remind_at: remindAt,
         },
-        label: `টাস্ক: ${title}${dueDate ? ` (${dueDate.slice(8)}/${dueDate.slice(5, 7)})` : ""}`,
+        label: `টাস্ক: ${title}${dueDate ? ` (${dueDate.slice(8)}/${dueDate.slice(5, 7)})` : ""}${remindLabel}`,
       };
     }
     case "task_done":
@@ -226,7 +268,7 @@ function detailFor(item: ExtractedItem, occurredAt: string, timeZone: string) {
 export async function saveItems(
   supabase: SupabaseClient,
   items: ExtractedItem[],
-  ctx: { rawText: string; sourceMessageId: string | null; timeZone: string; openTasks?: OpenTask[] }
+  ctx: { rawText: string; sourceMessageId: string | null; timeZone: string; openTasks?: OpenTask[]; projects?: Project[]; settings?: UserSettings }
 ): Promise<{ saved: SavedItem[]; clarify: string[] }> {
   const saved: SavedItem[] = [];
   const clarify: string[] = [];
@@ -250,7 +292,7 @@ export async function saveItems(
     }
 
     const occurredAt = validIso(item.occurred_at);
-    const detail = detailFor(item, occurredAt, ctx.timeZone);
+    const detail = detailFor(item, occurredAt, { timeZone: ctx.timeZone, projects: ctx.projects ?? [], settings: ctx.settings });
     if (!detail || item.confidence < 0.4) continue;
 
     const { data: entry, error } = await supabase

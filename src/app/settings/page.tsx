@@ -14,7 +14,9 @@ import {
   SlidersHorizontal,
   Trash2,
   Save,
+  Bell,
 } from "lucide-react";
+import { enablePush, disablePush, currentSubscription, notificationPermission } from "@/lib/pwa";
 import { getSettings, saveSettings, DEFAULT_SETTINGS, WIPE_TABLES, type UserSettings } from "@/lib/settings";
 import { CURRENCIES } from "@/lib/forms";
 import { inputCls } from "@/components/entries/entry-form";
@@ -107,6 +109,18 @@ export default function SettingsPage() {
   const [prefs, setPrefs] = useState<UserSettings>(DEFAULT_SETTINGS);
   const [prefsSaved, setPrefsSaved] = useState<string | null>(null);
   const [wiping, setWiping] = useState(false);
+  const [pushState, setPushState] = useState<"on" | "off" | "blocked" | "unsupported" | "...">("...");
+  const [pushMsg, setPushMsg] = useState<string | null>(null);
+
+  const refreshPush = async () => {
+    const perm = notificationPermission();
+    if (perm === "unsupported") return setPushState("unsupported");
+    if (perm === "denied") return setPushState("blocked");
+    setPushState(perm === "granted" && (await currentSubscription()) ? "on" : "off");
+  };
+  useEffect(() => {
+    void refreshPush();
+  }, []);
 
   useEffect(() => {
     getSettings(createClient()).then(setPrefs).catch(() => {});
@@ -289,6 +303,64 @@ export default function SettingsPage() {
           <p className="text-sm text-foreground">
             টাইমজোন: <span className="font-mono">{timeZone || "..."}</span> · ডিফল্ট মুদ্রা: {prefs.currency}
           </p>
+        </Section>
+
+        <Section icon={Bell} title="নোটিফিকেশন" subtitle="টাস্ক রিমাইন্ডার আর বাজেট সতর্কতা এই ফোনে আসবে">
+          <div className="space-y-3 text-sm">
+            <p>
+              অবস্থা:{" "}
+              <strong>
+                {pushState === "on"
+                  ? "চালু ✓"
+                  : pushState === "off"
+                    ? "বন্ধ"
+                    : pushState === "blocked"
+                      ? "ফোনের সেটিংসে ব্লক করা (Settings → Apps → Kaka → Notifications থেকে চালু করো)"
+                      : pushState === "unsupported"
+                        ? "এই ব্রাউজারে চলে না — অ্যাপটা ইনস্টল করে খোলো"
+                        : "..."}
+              </strong>
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {pushState === "off" && (
+                <button
+                  onClick={async () => {
+                    const r = await enablePush();
+                    setPushMsg(r.ok ? "চালু হয়েছে ✓" : r.reason ?? "হয়নি");
+                    void refreshPush();
+                  }}
+                  className="px-4 py-2 rounded-xl bg-accent text-white text-sm font-medium"
+                >
+                  চালু করো
+                </button>
+              )}
+              {pushState === "on" && (
+                <>
+                  <button
+                    onClick={async () => {
+                      const r = await fetch("/api/push/test", { method: "POST" });
+                      const d = await r.json().catch(() => ({}));
+                      setPushMsg(r.ok ? `পাঠানো হয়েছে (${d.sent ?? 0}টি ডিভাইসে)` : d.error ?? "পাঠানো যায়নি");
+                    }}
+                    className="px-4 py-2 rounded-xl border border-border text-sm font-medium"
+                  >
+                    টেস্ট নোটিফিকেশন
+                  </button>
+                  <button
+                    onClick={async () => {
+                      await disablePush();
+                      setPushMsg("এই ফোনে বন্ধ করা হলো");
+                      void refreshPush();
+                    }}
+                    className="px-4 py-2 rounded-xl border border-red-200 text-danger text-sm font-medium"
+                  >
+                    বন্ধ করো
+                  </button>
+                </>
+              )}
+            </div>
+            {pushMsg && <p className="text-xs text-muted">{pushMsg}</p>}
+          </div>
         </Section>
 
         <Section icon={SlidersHorizontal} title="পছন্দ" subtitle="মুদ্রা, রিমাইন্ডার আর Adriana-র কণ্ঠ">

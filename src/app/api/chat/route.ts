@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { generate } from "@/ai/gemini";
 import { extractItems, saveItems } from "@/ai/extract";
+import { getSettings } from "@/lib/settings";
 import { buildChatSystemPrompt } from "@/ai/prompts";
 import { buildTodaySummary } from "@/lib/summary";
 import { logApiCall, logGeneration } from "@/lib/logger";
@@ -59,20 +60,26 @@ export async function POST(request: NextRequest) {
   let clarify: string[] = [];
   let extractFailed = false;
   try {
-    const { data: openTasks } = await supabase
-      .from("tasks")
-      .select("id, title, due_date")
-      .eq("status", "open")
-      .is("deleted_at", null)
-      .order("due_date", { ascending: true, nullsFirst: false })
-      .limit(40);
-    const ex = await extractItems(text, timeZone, openTasks ?? []);
+    const [{ data: openTasks }, { data: projects }, settings] = await Promise.all([
+      supabase
+        .from("tasks")
+        .select("id, title, due_date")
+        .eq("status", "open")
+        .is("deleted_at", null)
+        .order("due_date", { ascending: true, nullsFirst: false })
+        .limit(40),
+      supabase.from("projects").select("id, name").eq("status", "active").is("deleted_at", null),
+      getSettings(supabase),
+    ]);
+    const ex = await extractItems(text, timeZone, openTasks ?? [], projects ?? []);
     await logGeneration(supabase, "extract", ex);
     const res = await saveItems(supabase, ex.items, {
       rawText: text,
       sourceMessageId: userMsg?.id ?? null,
       timeZone,
       openTasks: openTasks ?? [],
+      projects: projects ?? [],
+      settings,
     });
     saved = res.saved;
     clarify = res.clarify;

@@ -23,17 +23,23 @@ Rules:
 Categories & fields:
 work:    {work_date, punch_in "HH:MM"|null, punch_out "HH:MM"|null, hours|null, notes}
 food:    {meal_type, description, cost|null, currency}
-finance: {type: expense|income|transfer, amount, currency, counterparty|null, note, tag|null}
+finance: {type: expense|income|remittance|transfer, amount, currency, category|null, amount_bdt|null, rate|null, project|null, counterparty|null, note, tag|null}
 debt:    {counterparty, direction: lent|borrowed, amount, currency, due_date|null, note}
 health:  {kind: sleep|drink|exercise|mood|symptom|other, value, numeric_value|null, notes}
 social:  {person, channel: call|visit|message|other, duration_min|null, notes}
 career:  {kind: application|lead|interview|skill|other, title, org|null, status|null, notes}
 note:    {text}
-task:    {title, due_date "YYYY-MM-DD"|null, due_time "HH:MM"|null, priority: high|normal|low, notes|null}
+task:    {title, due_date "YYYY-MM-DD"|null, due_time "HH:MM"|null, priority: high|normal|low, notes|null, remind_at "YYYY-MM-DDTHH:MM"|null}
 task_done: {task_id, title}
+
+Money:
+- "remittance" = money he SENT HOME / to family in Bangladesh (দেশে পাঠালাম, বাড়িতে টাকা পাঠালাম, আম্মুকে পাঠালাম). amount = what he paid (usually AED). If he says how many taka arrived → amount_bdt; if he says the rate (রেট ৩২.৫) → rate.
+- For an expense, category is one of: food, groceries, transport, rent, bills, shopping, health, family, home, fun, other (বাজার=groceries, বাস/মেট্রো/ট্যাক্সি=transport, মোবাইল/নেট/DEWA=bills, বাড়ির কাজ/রড/সিমেন্ট/মিস্ত্রি=home).
+- project = name of a PROJECT_LIST item if the expense clearly belongs to it (e.g. বাড়ির কাজ), else null.
 
 Tasks:
 - "task" = something the user still has TO DO in the future (কাল ব্যাংকে যেতে হবে, মনে করিয়ে দিও, need to call X, পরের সপ্তাহে ভিসা রিনিউ). Resolve the date from CURRENT_DATETIME; no date mentioned → due_date null. Urgent words (জরুরি, urgent, must, অবশ্যই) → priority high, and leave those words OUT of the title. Keep the title short (the action only, no date words like কাল/আজ). Do NOT make a task for things already done.
+- Reminders: if he asks to be reminded at a specific time (৬টায় মনে করিয়ে দিও, এক ঘণ্টা পরে মনে করাবে, remind me at 9) put that moment in remind_at (local time, from CURRENT_DATETIME). Otherwise remind_at null — the app picks a time itself.
 - "task_done" = the user says one of OPEN_TASKS is finished (ব্যাংকের কাজ শেষ, called him, done). Use the exact task_id from OPEN_TASKS. Only if it clearly matches one of them.
 
 Output schema:
@@ -117,13 +123,15 @@ Never lecture. Never be robotic. Use casual language.`;
 export function buildExtractionUserContent(
   message: string,
   timezone: string,
-  openTasks: { id: string; title: string; due_date: string | null }[] = []
+  openTasks: { id: string; title: string; due_date: string | null }[] = [],
+  projectNames: string[] = []
 ): string {
   const tasks = openTasks.length
     ? openTasks.map((t) => `- ${t.id}: ${t.title}${t.due_date ? ` (due ${t.due_date})` : ""}`).join("\n")
     : "(none)";
   const weekday = new Date().toLocaleDateString("en-US", { weekday: "long", timeZone: timezone });
-  return `CURRENT_DATETIME=${localIso(timezone)} (${weekday}), TIMEZONE=${timezone}\nOPEN_TASKS:\n${tasks}\nMESSAGE:\n${message}`;
+  const projects = projectNames.length ? projectNames.join(", ") : "(none)";
+  return `CURRENT_DATETIME=${localIso(timezone)} (${weekday}), TIMEZONE=${timezone}\nPROJECT_LIST: ${projects}\nOPEN_TASKS:\n${tasks}\nMESSAGE:\n${message}`;
 }
 
 export function buildChatSystemPrompt(ctx: {

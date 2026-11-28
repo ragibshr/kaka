@@ -20,7 +20,10 @@ import {
   CheckCircle2,
   X,
   Trash2,
+  Pencil,
 } from "lucide-react";
+import { EntryForm } from "@/components/entries/entry-form";
+import { SPEND_BN } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { discardEntry } from "@/lib/entries";
@@ -106,9 +109,10 @@ function toListEntry(e: EntryRow): ListEntry {
         ...base,
         category: "finance",
         title: d.note || d.counterparty || FIN_BN[d.type] || "লেনদেন",
-        tag: FIN_BN[d.type] ?? "লেনদেন",
+        tag: d.type === "expense" && d.category ? SPEND_BN[d.category] ?? "খরচ" : FIN_BN[d.type] ?? "লেনদেন",
         keyFields: [
           { label: "পরিমাণ", value: money(d.amount, d.currency) },
+          ...(d.amount_bdt ? [{ label: "পৌঁছেছে", value: money(d.amount_bdt, "BDT") }] : []),
           ...(d.counterparty ? [{ label: "কার সাথে", value: d.counterparty }] : []),
         ],
       };
@@ -146,21 +150,28 @@ function toListEntry(e: EntryRow): ListEntry {
 export default function ListsPage() {
   const [activeTab, setActiveTab] = useState<CategoryKey>("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [entries, setEntries] = useState<ListEntry[]>([]);
+  const [rows, setRows] = useState<EntryRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [editing, setEditing] = useState<EntryRow | null>(null);
+  const [adding, setAdding] = useState(false);
+
+  const reload = () =>
+    loadEntries(createClient())
+      .then((r) => setRows(r.filter((x) => x.category !== "task")))
+      .catch(() => setRows([]))
+      .finally(() => setLoading(false));
 
   useEffect(() => {
-    loadEntries(createClient())
-      .then((rows) => setEntries(rows.filter((r) => r.category !== "task").map(toListEntry)))
-      .catch(() => setEntries([]))
-      .finally(() => setLoading(false));
+    reload();
   }, []);
+
+  const entries = useMemo(() => rows.map(toListEntry), [rows]);
 
   const handleDelete = async (id: string) => {
     if (!confirm("এই এন্ট্রিটা মুছে ফেলবে?")) return;
     try {
       await discardEntry(createClient(), id);
-      setEntries((prev) => prev.filter((e) => e.id !== id));
+      setRows((prev) => prev.filter((e) => e.id !== id));
     } catch {
       alert("মুছতে পারলাম না, আবার চেষ্টা করো।");
     }
@@ -269,13 +280,21 @@ export default function ListsPage() {
           </div>
 
           {/* Quick Action: New entry placeholder */}
-          <Link
-            href="/chat"
-            className="flex items-center gap-1.5 px-3 py-2 bg-accent text-white text-xs md:text-sm font-medium rounded-xl hover:bg-accent-hover transition-theme shadow-sm self-start sm:self-auto"
-          >
-            <Plus className="w-4 h-4" />
-            <span>চ্যাটে লেখো</span>
-          </Link>
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            <button
+              onClick={() => setAdding(true)}
+              className="flex items-center gap-1.5 px-3 py-2 bg-accent text-white text-xs md:text-sm font-medium rounded-xl hover:bg-accent-hover transition-theme shadow-sm !min-h-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>নতুন এন্ট্রি</span>
+            </button>
+            <Link
+              href="/chat"
+              className="flex items-center gap-1.5 px-3 py-2 border border-border text-foreground text-xs md:text-sm font-medium rounded-xl hover:bg-surface transition-theme"
+            >
+              <span>চ্যাটে লেখো</span>
+            </Link>
+          </div>
         </div>
 
         {/* Search Bar */}
@@ -441,6 +460,14 @@ export default function ListsPage() {
                     </span>
                   </div>
 
+                  <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => setEditing(rows.find((r) => r.id === entry.id) ?? null)}
+                    className="p-1.5 rounded-lg text-muted hover:text-accent hover:bg-accent-light transition-theme !min-h-0 !min-w-0"
+                    title="এডিট"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
                   <button
                     onClick={() => handleDelete(entry.id)}
                     className="p-1.5 rounded-lg text-muted hover:text-danger hover:bg-red-50 transition-theme"
@@ -448,12 +475,27 @@ export default function ListsPage() {
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
+                  </div>
                 </div>
               </div>
             );
           })
         )}
       </div>
+      {(adding || editing) && (
+        <EntryForm
+          entry={editing}
+          onClose={() => {
+            setAdding(false);
+            setEditing(null);
+          }}
+          onSaved={() => {
+            setAdding(false);
+            setEditing(null);
+            reload();
+          }}
+        />
+      )}
     </div>
   );
 }

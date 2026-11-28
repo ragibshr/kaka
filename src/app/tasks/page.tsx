@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Trash2, Check, Flag, CalendarDays, Clock, RotateCcw, Loader2 } from "lucide-react";
+import { Plus, Trash2, Check, Flag, CalendarDays, Clock, RotateCcw, Loader2, Pencil, Bell, X } from "lucide-react";
+import { getSettings, DEFAULT_SETTINGS, type UserSettings } from "@/lib/settings";
+import { autoRemindAt } from "@/lib/reminders";
+import { toLocalInput, fromLocalInput } from "@/lib/forms";
+import { inputCls } from "@/components/entries/entry-form";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { bn } from "@/lib/data";
@@ -16,6 +20,148 @@ interface Task {
   status: "open" | "done";
   done_at: string | null;
   created_at: string;
+  remind_at: string | null;
+  reminded_at: string | null;
+}
+
+const COLS = "id, title, notes, due_date, due_time, priority, status, done_at, created_at, remind_at, reminded_at";
+
+function tzNow() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Dubai";
+  } catch {
+    return "Asia/Dubai";
+  }
+}
+
+function remindText(iso: string) {
+  return new Date(iso).toLocaleString("bn-BD", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+}
+
+/** Edit sheet for one task: title, notes, date, time, priority and reminder. */
+function TaskEdit({
+  task,
+  settings,
+  onClose,
+  onSaved,
+}: {
+  task: Task;
+  settings: UserSettings;
+  onClose: () => void;
+  onSaved: (t: Task) => void;
+}) {
+  const tz = tzNow();
+  const [title, setTitle] = useState(task.title);
+  const [notes, setNotes] = useState(task.notes ?? "");
+  const [dueDate, setDueDate] = useState(task.due_date ?? "");
+  const [dueTime, setDueTime] = useState(task.due_time?.slice(0, 5) ?? "");
+  const [priority, setPriority] = useState(task.priority);
+  const [mode, setMode] = useState<"auto" | "custom" | "off">(task.remind_at ? "custom" : "off");
+  const [custom, setCustom] = useState(task.remind_at ? toLocalInput(task.remind_at, tz) : toLocalInput(new Date(Date.now() + 3600000).toISOString(), tz));
+  const [saving, setSaving] = useState(false);
+
+  const autoPreview = autoRemindAt(
+    { due_date: dueDate || null, due_time: dueDate && dueTime ? dueTime : null },
+    { timeZone: tz, reminderTime: settings.reminder_time, minutesBefore: settings.reminder_minutes_before }
+  );
+
+  const save = async () => {
+    if (!title.trim()) return;
+    setSaving(true);
+    const remind_at =
+      mode === "off" ? null : mode === "custom" ? fromLocalInput(custom, tz) : autoPreview;
+    const patch = {
+      title: title.trim(),
+      notes: notes.trim() || null,
+      due_date: dueDate || null,
+      due_time: dueDate && dueTime ? dueTime : null,
+      priority,
+      remind_at,
+      reminded_at: remind_at === task.remind_at ? task.reminded_at : null,
+    };
+    const { error } = await createClient().from("tasks").update(patch).eq("id", task.id);
+    setSaving(false);
+    if (error) return alert("সেভ করা গেল না, আবার চেষ্টা করো।");
+    onSaved({ ...task, ...patch });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/40" onClick={onClose}>
+      <div className="w-full md:max-w-lg max-h-[92vh] overflow-y-auto bg-white rounded-t-2xl md:rounded-2xl p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-bold">টাস্ক এডিট</h2>
+          <button onClick={onClose} className="p-1.5 rounded-lg text-muted !min-h-0 !min-w-0" aria-label="বন্ধ">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        <label className="block space-y-1">
+          <span className="text-xs font-medium text-muted">কাজ</span>
+          <input value={title} onChange={(e) => setTitle(e.target.value)} className={inputCls} />
+        </label>
+        <label className="block space-y-1">
+          <span className="text-xs font-medium text-muted">নোট</span>
+          <input value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} />
+        </label>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block space-y-1">
+            <span className="text-xs font-medium text-muted">তারিখ</span>
+            <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={inputCls} />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-xs font-medium text-muted">সময়</span>
+            <input type="time" value={dueTime} disabled={!dueDate} onChange={(e) => setDueTime(e.target.value)} className={inputCls} />
+          </label>
+        </div>
+        <label className="block space-y-1">
+          <span className="text-xs font-medium text-muted">গুরুত্ব</span>
+          <select value={priority} onChange={(e) => setPriority(e.target.value as Task["priority"])} className={inputCls}>
+            <option value="high">জরুরি</option>
+            <option value="normal">সাধারণ</option>
+            <option value="low">পরে হলেও চলবে</option>
+          </select>
+        </label>
+        <div className="space-y-1">
+          <span className="text-xs font-medium text-muted">রিমাইন্ডার</span>
+          <div className="flex gap-2">
+            {(
+              [
+                ["auto", "নিজে থেকে"],
+                ["custom", "সময় দিয়ে"],
+                ["off", "বন্ধ"],
+              ] as const
+            ).map(([k, l]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setMode(k)}
+                className={cn(
+                  "flex-1 !min-h-0 px-2 py-1.5 rounded-lg text-xs border",
+                  mode === k ? "bg-accent text-white border-accent" : "border-border text-muted"
+                )}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+          {mode === "custom" && (
+            <input type="datetime-local" value={custom} onChange={(e) => setCustom(e.target.value)} className={inputCls} />
+          )}
+          {mode === "auto" && (
+            <p className="text-xs text-muted">
+              {autoPreview ? `মনে করাবো: ${remindText(autoPreview)}` : "এই সময় পেরিয়ে গেছে — রিমাইন্ডার হবে না।"}
+            </p>
+          )}
+        </div>
+        <button
+          onClick={save}
+          disabled={saving || !title.trim()}
+          className="w-full px-4 py-2.5 rounded-xl bg-accent text-white font-medium text-sm disabled:opacity-60"
+        >
+          {saving ? "সেভ হচ্ছে..." : "সেভ করো"}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 type Tab = "today" | "upcoming" | "someday" | "done";
@@ -57,12 +203,18 @@ export default function TasksPage() {
   const [dueDate, setDueDate] = useState("");
   const [urgent, setUrgent] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState<Task | null>(null);
+  const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
   const today = localDay();
+
+  useEffect(() => {
+    getSettings(createClient()).then(setSettings).catch(() => {});
+  }, []);
 
   const load = async () => {
     const { data } = await createClient()
       .from("tasks")
-      .select("id, title, notes, due_date, due_time, priority, status, done_at, created_at")
+      .select(COLS)
       .is("deleted_at", null)
       .order("created_at", { ascending: false })
       .limit(500);
@@ -117,8 +269,18 @@ export default function TasksPage() {
     setSaving(true);
     const { data, error } = await createClient()
       .from("tasks")
-      .insert({ title: title.trim(), due_date: dueDate || null, priority: urgent ? "high" : "normal" })
-      .select("id, title, notes, due_date, due_time, priority, status, done_at, created_at")
+      .insert({
+        title: title.trim(),
+        due_date: dueDate || null,
+        priority: urgent ? "high" : "normal",
+        remind_at: dueDate
+          ? autoRemindAt(
+              { due_date: dueDate, due_time: null },
+              { timeZone: tzNow(), reminderTime: settings.reminder_time, minutesBefore: settings.reminder_minutes_before }
+            )
+          : null,
+      })
+      .select(COLS)
       .single();
     setSaving(false);
     if (error || !data) return alert("সেভ করা গেল না, আবার চেষ্টা করো।");
@@ -270,6 +432,11 @@ export default function TasksPage() {
                           <Clock className="w-3 h-3" /> {due.text}
                         </span>
                       )}
+                      {!done && t.remind_at && (
+                        <span className={cn("inline-flex items-center gap-1", t.reminded_at ? "text-muted/60" : "text-accent")}>
+                          <Bell className="w-3 h-3" /> {remindText(t.remind_at)}
+                        </span>
+                      )}
                       {done && t.done_at && (
                         <span className="text-muted">
                           শেষ: {new Date(t.done_at).toLocaleDateString("bn-BD", { day: "numeric", month: "short" })}
@@ -282,9 +449,14 @@ export default function TasksPage() {
                       <RotateCcw className="w-4 h-4" />
                     </button>
                   ) : (
-                    <button onClick={() => remove(t)} title="মুছে ফেলো" className="p-1.5 rounded-lg text-muted hover:text-danger hover:bg-red-50">
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center">
+                      <button onClick={() => setEditing(t)} title="এডিট" className="p-1.5 rounded-lg text-muted hover:text-accent !min-h-0 !min-w-0">
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button onClick={() => remove(t)} title="মুছে ফেলো" className="p-1.5 rounded-lg text-muted hover:text-danger hover:bg-red-50 !min-h-0 !min-w-0">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   )}
                 </li>
               );
@@ -292,6 +464,17 @@ export default function TasksPage() {
           </ul>
         )}
       </div>
+      {editing && (
+        <TaskEdit
+          task={editing}
+          settings={settings}
+          onClose={() => setEditing(null)}
+          onSaved={(t) => {
+            setTasks((ts) => (ts ?? []).map((x) => (x.id === t.id ? t : x)));
+            setEditing(null);
+          }}
+        />
+      )}
     </div>
   );
 }

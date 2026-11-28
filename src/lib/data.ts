@@ -63,6 +63,22 @@ export async function loadEntries(
     .filter((e) => !e.detail_table || e.detail);
 }
 
+/** One entry (with its detail row) by entry id — used to open the edit form. */
+export async function loadEntryById(supabase: SupabaseClient, id: string): Promise<EntryRow | null> {
+  const { data: e } = await supabase
+    .from("entries")
+    .select("id, category, raw_text, occurred_at, detail_table, detail_id, data")
+    .eq("id", id)
+    .maybeSingle();
+  if (!e) return null;
+  let detail: Record<string, unknown> | null = null;
+  if (e.detail_table && e.detail_id) {
+    const { data } = await supabase.from(e.detail_table).select("*").eq("id", e.detail_id).maybeSingle();
+    detail = data ?? null;
+  }
+  return { ...(e as Omit<EntryRow, "detail">), detail };
+}
+
 // ── Formatting helpers (Bengali UI) ──────────────────────────
 const BN_DIGITS = "০১২৩৪৫৬৭৮৯";
 export function bn(n: number | string | null | undefined): string {
@@ -122,4 +138,4 @@ export const CHANNEL_BN: Record<string, string> = {
   other: "যোগাযোগ",
 };
 
-export const FIN_BN: Record<string, string> = { expense: "খরচ", income: "আয়", transfer: "ট্রান্সফার" };
+export const FIN_BN: Record<string, string> = { expense: "খরচ", income: "আয়", transfer: "ট্রান্সফার", remittance: "দেশে পাঠানো" };

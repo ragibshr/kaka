@@ -11,7 +11,13 @@ import {
   XCircle,
   RefreshCw,
   User,
+  SlidersHorizontal,
+  Trash2,
+  Save,
 } from "lucide-react";
+import { getSettings, saveSettings, DEFAULT_SETTINGS, WIPE_TABLES, type UserSettings } from "@/lib/settings";
+import { CURRENCIES } from "@/lib/forms";
+import { inputCls } from "@/components/entries/entry-form";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 
@@ -34,6 +40,13 @@ const EXPORT_TABLES = [
   "career_logs",
   "memories",
   "insights",
+  "tasks",
+  "daily_notes",
+  "budgets",
+  "projects",
+  "goals",
+  "goal_checkins",
+  "user_settings",
 ] as const;
 
 function StatusPill({ ok, label }: { ok: boolean | null; label: string }) {
@@ -91,6 +104,56 @@ export default function SettingsPage() {
   const [testing, setTesting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [timeZone, setTimeZone] = useState("");
+  const [prefs, setPrefs] = useState<UserSettings>(DEFAULT_SETTINGS);
+  const [prefsSaved, setPrefsSaved] = useState<string | null>(null);
+  const [wiping, setWiping] = useState(false);
+
+  useEffect(() => {
+    getSettings(createClient()).then(setPrefs).catch(() => {});
+  }, []);
+
+  const savePrefs = async () => {
+    setPrefsSaved(null);
+    try {
+      await saveSettings(createClient(), {
+        timezone: timeZone || prefs.timezone,
+        currency: prefs.currency,
+        reminder_time: prefs.reminder_time,
+        reminder_minutes_before: prefs.reminder_minutes_before,
+        voice_enabled: prefs.voice_enabled,
+        voice_rate: prefs.voice_rate,
+      });
+      setPrefsSaved("সেভ হয়েছে ✓");
+    } catch {
+      setPrefsSaved("সেভ হয়নি, আবার চেষ্টা করো");
+    }
+  };
+
+  const handleWipe = async () => {
+    if (!confirm("সব ডেটা (চ্যাট, এন্ট্রি, টাস্ক, ধার, বাজেট, লক্ষ্য, রিপোর্ট) চিরতরে মুছে যাবে। অ্যাকাউন্ট আর সেটিংস থাকবে। চালিয়ে যাবে?"))
+      return;
+    const typed = prompt('নিশ্চিত হতে বড় হাতে লেখো: DELETE');
+    if (typed?.trim() !== "DELETE") return alert("মোছা বাতিল হলো।");
+    setWiping(true);
+    const supabase = createClient();
+    const { data: u } = await supabase.auth.getUser();
+    const failed: string[] = [];
+    for (const t of WIPE_TABLES) {
+      const { error } = await supabase.from(t).delete().eq("user_id", u.user!.id);
+      if (error) failed.push(t);
+    }
+    try {
+      Object.keys(localStorage)
+        .filter((k) => k.startsWith("kaka"))
+        .forEach((k) => localStorage.removeItem(k));
+    } catch {}
+    setWiping(false);
+    if (failed.length) alert(`কিছু অংশ মোছা যায়নি: ${failed.join(", ")}`);
+    else {
+      alert("সব মুছে গেছে। এখন নতুন করে শুরু করো।");
+      window.location.href = "/";
+    }
+  };
 
   useEffect(() => {
     createClient()
@@ -224,8 +287,76 @@ export default function SettingsPage() {
 
         <Section icon={Globe} title="অঞ্চল" subtitle="সময় হিসাবের জন্য ফোন/ব্রাউজারের টাইমজোন ব্যবহার হয়">
           <p className="text-sm text-foreground">
-            টাইমজোন: <span className="font-mono">{timeZone || "..."}</span> · ডিফল্ট মুদ্রা: AED
+            টাইমজোন: <span className="font-mono">{timeZone || "..."}</span> · ডিফল্ট মুদ্রা: {prefs.currency}
           </p>
+        </Section>
+
+        <Section icon={SlidersHorizontal} title="পছন্দ" subtitle="মুদ্রা, রিমাইন্ডার আর Adriana-র কণ্ঠ">
+          <div className="grid sm:grid-cols-2 gap-3 text-sm">
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-muted">ডিফল্ট মুদ্রা</span>
+              <select value={prefs.currency} onChange={(e) => setPrefs({ ...prefs, currency: e.target.value })} className={inputCls}>
+                {CURRENCIES.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-muted">শুধু তারিখওয়ালা টাস্কের রিমাইন্ডার কখন</span>
+              <input
+                type="time"
+                value={prefs.reminder_time}
+                onChange={(e) => setPrefs({ ...prefs, reminder_time: e.target.value })}
+                className={inputCls}
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-muted">সময়ওয়ালা টাস্কে কত মিনিট আগে মনে করাবে</span>
+              <select
+                value={prefs.reminder_minutes_before}
+                onChange={(e) => setPrefs({ ...prefs, reminder_minutes_before: Number(e.target.value) })}
+                className={inputCls}
+              >
+                {[0, 10, 15, 30, 60, 120].map((m) => (
+                  <option key={m} value={m}>
+                    {m === 0 ? "ঠিক সময়ে" : `${m} মিনিট আগে`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-muted">Adriana-র কথা বলার গতি</span>
+              <select
+                value={prefs.voice_rate}
+                onChange={(e) => setPrefs({ ...prefs, voice_rate: Number(e.target.value) })}
+                className={inputCls}
+              >
+                <option value={0.85}>ধীরে</option>
+                <option value={1}>স্বাভাবিক</option>
+                <option value={1.15}>একটু দ্রুত</option>
+              </select>
+            </label>
+            <label className="flex items-center gap-2 sm:col-span-2">
+              <input
+                type="checkbox"
+                checked={prefs.voice_enabled}
+                onChange={(e) => setPrefs({ ...prefs, voice_enabled: e.target.checked })}
+                className="w-4 h-4"
+              />
+              <span>Adriana উত্তর জোরে পড়ে শোনাবে (ভয়েসে প্রশ্ন করলে)</span>
+            </label>
+          </div>
+          <div className="flex items-center gap-3 mt-4">
+            <button
+              onClick={savePrefs}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-white text-sm font-medium"
+            >
+              <Save className="w-4 h-4" /> সেভ
+            </button>
+            {prefsSaved && <span className="text-xs text-muted">{prefsSaved}</span>}
+          </div>
         </Section>
 
         <Section icon={Download} title="ডেটা এক্সপোর্ট" subtitle="তোমার সব তথ্য একটা JSON ফাইলে ডাউনলোড করো">
@@ -236,6 +367,18 @@ export default function SettingsPage() {
           >
             <Download className="w-4 h-4" />
             {exporting ? "তৈরি হচ্ছে..." : "JSON ডাউনলোড"}
+          </button>
+        </Section>
+
+        <Section icon={Trash2} title="সব মুছে নতুন শুরু" subtitle="সব তথ্য মুছবে — অ্যাকাউন্ট, সেটিংস আর নোটিফিকেশন ডিভাইস থাকবে">
+          <p className="text-xs text-muted mb-3">আগে JSON ডাউনলোড করে রাখো। এটা ফেরত আনা যাবে না।</p>
+          <button
+            onClick={handleWipe}
+            disabled={wiping}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-red-600 text-white text-sm font-medium disabled:opacity-60"
+          >
+            <Trash2 className="w-4 h-4" />
+            {wiping ? "মুছছি..." : "সব ডেটা মুছে ফেলো"}
           </button>
         </Section>
       </div>

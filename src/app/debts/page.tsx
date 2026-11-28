@@ -13,7 +13,10 @@ import {
   ChevronDown,
   ChevronUp,
   Calendar,
+  Pencil,
 } from "lucide-react";
+import { EntryForm } from "@/components/entries/entry-form";
+import { loadEntryById, type EntryRow } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 
@@ -31,6 +34,7 @@ export interface DebtItem {
   dueDate?: string;
   description: string;
   paidAmount?: number;
+  entryId?: string;
 }
 
 export interface PersonDebts {
@@ -49,7 +53,7 @@ async function loadDebts(): Promise<PersonDebts[]> {
   const [{ data: debts }, { data: settlements }] = await Promise.all([
     supabase
       .from("debts")
-      .select("id, counterparty, direction, amount, currency, due_date, status, note, occurred_at")
+      .select("id, entry_id, counterparty, direction, amount, currency, due_date, status, note, occurred_at")
       .is("deleted_at", null)
       .order("occurred_at", { ascending: false }),
     supabase.from("debt_settlements").select("debt_id, amount").is("deleted_at", null),
@@ -79,6 +83,7 @@ async function loadDebts(): Promise<PersonDebts[]> {
       dueDate: d.due_date ? new Date(d.due_date).toLocaleDateString("bn-BD", { day: "numeric", month: "long" }) : undefined,
       description: d.note || (d.direction === "lent" ? "ধার দিয়েছি" : "ধার নিয়েছি"),
       paidAmount: paidAmount || undefined,
+      entryId: d.entry_id ?? undefined,
     });
   }
   return [...people.values()];
@@ -89,6 +94,13 @@ export default function DebtsPage() {
   const [loading, setLoading] = useState(true);
   const [filterDirection, setFilterDirection] = useState<"all" | "lent" | "borrowed" | "settled">("all");
   const [expandedPersonId, setExpandedPersonId] = useState<string | null>(null);
+  const [form, setForm] = useState<{ entry: EntryRow | null } | null>(null);
+
+  const openEdit = async (entryId?: string) => {
+    if (!entryId) return alert("এই ধারটা চ্যাট ছাড়া অন্যভাবে এসেছে, এডিট করা যাচ্ছে না।");
+    const e = await loadEntryById(createClient(), entryId);
+    if (e) setForm({ entry: e });
+  };
 
   const reload = () =>
     loadDebts()
@@ -200,13 +212,21 @@ export default function DebtsPage() {
             </p>
           </div>
 
-          <Link
-            href="/chat"
-            className="flex items-center gap-1.5 px-3 py-2 bg-accent text-white text-xs md:text-sm font-medium rounded-xl hover:bg-accent-hover transition-theme shadow-sm self-start sm:self-auto"
-          >
-            <Plus className="w-4 h-4" />
-            <span>চ্যাটে লেখো</span>
-          </Link>
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            <button
+              onClick={() => setForm({ entry: null })}
+              className="flex items-center gap-1.5 px-3 py-2 bg-accent text-white text-xs md:text-sm font-medium rounded-xl hover:bg-accent-hover transition-theme shadow-sm !min-h-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>নতুন ধার</span>
+            </button>
+            <Link
+              href="/chat"
+              className="flex items-center gap-1.5 px-3 py-2 border border-border text-xs md:text-sm font-medium rounded-xl hover:bg-surface"
+            >
+              চ্যাটে লেখো
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -515,6 +535,13 @@ export default function DebtsPage() {
                               {!isSettled ? (
                                 <div className="flex items-center gap-2 pt-1">
                                   <button
+                                    onClick={() => openEdit(item.entryId)}
+                                    className="p-1.5 rounded-lg border border-border text-muted hover:text-accent !min-h-0 !min-w-0"
+                                    title="এডিট"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
                                     onClick={() => handlePartialPayment(person.personId, item.id)}
                                     className="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-surface border border-border text-foreground hover:bg-surface-2 transition-theme"
                                   >
@@ -545,6 +572,17 @@ export default function DebtsPage() {
           )}
         </div>
       </div>
+      {form && (
+        <EntryForm
+          entry={form.entry}
+          initialCategory="debt"
+          onClose={() => setForm(null)}
+          onSaved={() => {
+            setForm(null);
+            void reload();
+          }}
+        />
+      )}
     </div>
   );
 }

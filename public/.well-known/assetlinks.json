@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.vercel.kaka_one_nu.twa",
+        "sha256_cert_fingerprints": ["47:A0:50:D6:52:FB:6A:49:4A:4D:8A:D3:5A:EF:3A:A6:D9:70:38:E1:F7:21:2E:8D:13:AA:0B:F1:E9:CD:83:E0"]
+      }
+    }]

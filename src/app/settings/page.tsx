@@ -15,7 +15,9 @@ import {
   Trash2,
   Save,
   Bell,
+  Lock,
 } from "lucide-react";
+import { pinRecord, validPin, writePinCache } from "@/lib/pin";
 import { enablePush, disablePush, currentSubscription, notificationPermission } from "@/lib/pwa";
 import { getSettings, saveSettings, DEFAULT_SETTINGS, WIPE_TABLES, type UserSettings } from "@/lib/settings";
 import { CURRENCIES } from "@/lib/forms";
@@ -111,6 +113,35 @@ export default function SettingsPage() {
   const [wiping, setWiping] = useState(false);
   const [pushState, setPushState] = useState<"on" | "off" | "blocked" | "unsupported" | "...">("...");
   const [pushMsg, setPushMsg] = useState<string | null>(null);
+  const [pin1, setPin1] = useState("");
+  const [pin2, setPin2] = useState("");
+  const [pinMsg, setPinMsg] = useState<string | null>(null);
+
+  const savePin = async (remove = false) => {
+    setPinMsg(null);
+    const supabase = createClient();
+    const { data } = await supabase.auth.getUser();
+    if (!data.user) return;
+    let record: string | null = null;
+    if (!remove) {
+      if (!validPin(pin1)) return setPinMsg("PIN ৪ থেকে ৬ সংখ্যার হতে হবে");
+      if (pin1 !== pin2) return setPinMsg("দুইবার একই PIN লেখো");
+      record = await pinRecord(pin1, data.user.id);
+    } else if (!confirm("PIN লক বন্ধ করবে?")) return;
+    try {
+      await saveSettings(supabase, { pin_hash: record, pin_lock_minutes: prefs.pin_lock_minutes });
+      writePinCache({ userId: data.user.id, hash: record, minutes: prefs.pin_lock_minutes });
+      try {
+        sessionStorage.setItem("kaka-unlocked-at", String(Date.now()));
+      } catch {}
+      setPrefs({ ...prefs, pin_hash: record });
+      setPin1("");
+      setPin2("");
+      setPinMsg(record ? "PIN চালু হয়েছে ✓" : "PIN বন্ধ করা হলো");
+    } catch {
+      setPinMsg("সেভ হয়নি, আবার চেষ্টা করো");
+    }
+  };
 
   const refreshPush = async () => {
     const perm = notificationPermission();
@@ -360,6 +391,59 @@ export default function SettingsPage() {
               )}
             </div>
             {pushMsg && <p className="text-xs text-muted">{pushMsg}</p>}
+          </div>
+        </Section>
+
+        <Section icon={Lock} title="PIN লক" subtitle="অ্যাপ খুলতে ৪–৬ সংখ্যার PIN লাগবে">
+          <div className="space-y-3 text-sm">
+            <p>
+              অবস্থা: <strong>{prefs.pin_hash ? "চালু ✓" : "বন্ধ"}</strong>
+            </p>
+            <div className="grid grid-cols-2 gap-2 max-w-sm">
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder={prefs.pin_hash ? "নতুন PIN" : "PIN"}
+                value={pin1}
+                onChange={(e) => setPin1(e.target.value.replace(/\D/g, ""))}
+                className={inputCls}
+              />
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="আবার PIN"
+                value={pin2}
+                onChange={(e) => setPin2(e.target.value.replace(/\D/g, ""))}
+                className={inputCls}
+              />
+            </div>
+            <label className="block space-y-1 max-w-sm">
+              <span className="text-xs font-medium text-muted">ব্যাকগ্রাউন্ডে কতক্ষণ থাকলে আবার লক হবে</span>
+              <select
+                value={prefs.pin_lock_minutes}
+                onChange={(e) => setPrefs({ ...prefs, pin_lock_minutes: Number(e.target.value) })}
+                className={inputCls}
+              >
+                {[0, 1, 5, 15, 30, 60].map((m) => (
+                  <option key={m} value={m}>
+                    {m === 0 ? "সাথে সাথে" : `${m} মিনিট`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <button onClick={() => savePin(false)} className="px-4 py-2 rounded-xl bg-accent text-white text-sm font-medium">
+                {prefs.pin_hash ? "PIN বদলাও" : "PIN চালু করো"}
+              </button>
+              {prefs.pin_hash && (
+                <button onClick={() => savePin(true)} className="px-4 py-2 rounded-xl border border-red-200 text-danger text-sm font-medium">
+                  PIN বন্ধ করো
+                </button>
+              )}
+            </div>
+            {pinMsg && <p className="text-xs text-muted">{pinMsg}</p>}
           </div>
         </Section>
 

@@ -78,7 +78,7 @@ export default function GoalsPage() {
   const weeks = [3, 2, 1, 0].map((k) => Array.from({ length: 7 }, (_, i) => addDaysYmd(ws, -7 * k + i)));
 
   return (
-    <div className="flex-1 overflow-y-auto bg-background pb-24 md:pb-8">
+    <div className="flex-1 overflow-y-auto bg-background pb-24">
       <header className="px-4 md:px-8 py-4 border-b border-border bg-white/95 backdrop-blur-md sticky top-0 z-30">
         <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
           <div>

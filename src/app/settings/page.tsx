@@ -251,7 +251,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto bg-surface/30 pb-20 md:pb-8">
+    <div className="flex-1 overflow-y-auto bg-surface/30 pb-24">
       <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-border px-4 py-4 md:px-8">
         <div className="max-w-4xl mx-auto">
           <h1 className="text-xl md:text-2xl font-bold text-foreground">সেটিংস</h1>

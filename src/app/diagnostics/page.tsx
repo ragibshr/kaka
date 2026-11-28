@@ -133,7 +133,7 @@ export default function DiagnosticsPage() {
       : 0;
 
   return (
-    <div className="flex-1 overflow-y-auto bg-surface/30 pb-20 md:pb-6">
+    <div className="flex-1 overflow-y-auto bg-surface/30 pb-24">
       {/* Top Header */}
       <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-border px-4 py-4 md:px-8">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">

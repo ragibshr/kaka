@@ -27,4 +27,6 @@ export interface ChatApiResponse {
   userMessageId?: string;
   assistantMessageId?: string;
   error?: string;
+  /** the app opens this section after showing the reply */
+  open?: { href: string; label: string };
 }

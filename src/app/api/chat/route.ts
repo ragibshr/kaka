@@ -5,6 +5,7 @@ import { generate } from "@/ai/gemini";
 import { extractItems, saveItems } from "@/ai/extract";
 import { getSettings } from "@/lib/settings";
 import { checkBudgetAlerts } from "@/lib/budget-alerts";
+import { sectionToOpen } from "@/lib/sections";
 import { buildChatSystemPrompt } from "@/ai/prompts";
 import { buildTodaySummary } from "@/lib/summary";
 import { logApiCall, logGeneration } from "@/lib/logger";
@@ -93,6 +94,9 @@ export async function POST(request: NextRequest) {
     await logApiCall(supabase, { provider: "gemini", endpoint: "extract", status: 500, latencyMs: 0, error: (err as Error).message });
   }
 
+  // Does he want to see a part of the app? The app opens it after the reply.
+  const opening = sectionToOpen(text, saved.length > 0);
+
   // 3. Build context and reply
   try {
     const todayStart = dayBounds(timeZone).start;
@@ -170,6 +174,7 @@ export async function POST(request: NextRequest) {
       earlierToday,
       briefing: todayNote.data?.briefing ?? null,
       budgetAlerts,
+      opening: opening?.label ?? null,
     });
 
     const reply = await generate({ system, messages });
@@ -187,6 +192,7 @@ export async function POST(request: NextRequest) {
       saved,
       userMessageId: userMsg?.id,
       assistantMessageId: botMsg?.id,
+      open: opening ? { href: opening.href, label: opening.label } : undefined,
     };
     return NextResponse.json(body);
   } catch (err) {

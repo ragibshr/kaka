@@ -149,7 +149,7 @@ export default function ReportsPage() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto bg-background pb-24 md:pb-8">
+    <div className="flex-1 overflow-y-auto bg-background pb-24">
       <header className="px-4 md:px-8 py-4 border-b border-border bg-white/95 backdrop-blur-md sticky top-0 z-30">
         <div className="max-w-3xl mx-auto flex items-center gap-3">
           <Link href="/insights" className="md:hidden w-9 h-9 -ml-2 rounded-full flex items-center justify-center text-muted">

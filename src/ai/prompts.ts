@@ -173,6 +173,7 @@ export function buildChatSystemPrompt(ctx: {
   earlierToday?: string[];
   briefing?: string | null;
   budgetAlerts?: string[];
+  opening?: string | null;
 }): string {
   const parts = [
     CHAT_SYSTEM_PROMPT,
@@ -206,6 +207,11 @@ export function buildChatSystemPrompt(ctx: {
   if (ctx.extractFailed) {
     parts.push(
       "SAVE_FAILED: The note-taking system had a temporary error, so NOTHING from the user's latest message was saved. If the message contained something to log, tell him briefly that you couldn't save it this time and ask him to send it again in a minute. Do not pretend it was saved."
+    );
+  }
+  if (ctx.opening) {
+    parts.push(
+      `OPENING_SECTION: The app is now opening the "${ctx.opening}" page for him automatically. Reply in ONE short sentence (e.g. "${ctx.opening} খুলে দিচ্ছি।"), adding at most one key fact from TODAY_SUMMARY if it answers his question. Do not list everything — the page shows it.`
     );
   }
   if (ctx.budgetAlerts?.length) {

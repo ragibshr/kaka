@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Send, Mic, Sparkles, Loader2, History, Sun, FileText, Square, Headphones } from "lucide-react";
 import { listen, recognitionSupported, speak, stopSpeaking, MIC_ERRORS } from "@/lib/voice";
 import { getSettings, DEFAULT_SETTINGS, type UserSettings } from "@/lib/settings";
@@ -44,6 +45,8 @@ export default function ChatPage() {
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const router = useRouter();
+  const pendingOpen = useRef<string | null>(null);
 
   // ── voice ──
   const [listening, setListening] = useState(false);
@@ -107,6 +110,14 @@ export default function ChatPage() {
         const how = await speak(reply, s.voice_rate, s.voice_source);
         setSpeakingId(null);
         if (how === "failed" && !convoRef.current) setVoiceMsg("এই ফোনে Adriana-র কণ্ঠ চালানো গেল না।");
+      }
+      if (pendingOpen.current) {
+        const href = pendingOpen.current;
+        pendingOpen.current = null;
+        convoRef.current = false;
+        setConvo(false);
+        router.push(href);
+        return;
       }
       if (convoRef.current) startListeningRef.current();
     });
@@ -280,6 +291,13 @@ export default function ChatPage() {
             failed: !res.ok,
           },
         ]);
+        if (res.ok && data.open) {
+          if (mode === "voice") pendingOpen.current = data.open.href;
+          else {
+            const href = data.open.href;
+            setTimeout(() => router.push(href), 1300);
+          }
+        }
         return res.ok && data.reply ? data.reply : null;
       } catch {
         setMessages((prev) => [
@@ -298,7 +316,7 @@ export default function ChatPage() {
         if (mode === "text") inputRef.current?.focus();
       }
     },
-    [isLoading]
+    [isLoading, router]
   );
   useEffect(() => {
     sendRef.current = sendText;
@@ -335,7 +353,7 @@ export default function ChatPage() {
     <div className="flex flex-col h-full">
       <ChatHeader />
 
-      <div className="flex-1 overflow-y-auto px-4 py-6 space-y-4 pb-32 md:pb-6">
+      <div className="flex-1 overflow-y-auto px-4 py-6 space-y-4 pb-6">
         {hasHistory && (
           <div className="flex justify-center">
             <Link
@@ -424,7 +442,7 @@ export default function ChatPage() {
         </div>
       )}
 
-      <div className="border-t border-border bg-white p-3 mb-16 md:mb-0">
+      <div className="border-t border-border bg-white p-3">
         {(listening || voiceMsg || convo) && (
           <p className="max-w-3xl mx-auto text-xs mb-2 text-muted">
             {listening ? "🎙️ শুনছি... কথা শেষ হলে নিজে থেকে পাঠাবো" : voiceMsg ?? (convo ? "🎧 কথোপকথন চালু" : "")}

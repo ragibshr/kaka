@@ -232,7 +232,7 @@ export default function DebtsPage() {
 
       {/* Main Content */}
       {/* pb-20 on mobile to allow clearance for bottom nav bar */}
-      <div className="flex-1 overflow-y-auto p-4 md:p-8 pb-20 md:pb-6 space-y-6">
+      <div className="flex-1 overflow-y-auto p-4 md:p-8 pb-24 space-y-6">
         {/* Top Summary Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {/* Card 1: Total Owed to Me */}

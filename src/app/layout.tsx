@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import { Sidebar } from "@/components/layout/sidebar";
-import { MobileNav } from "@/components/layout/mobile-nav";
+import { FloatingMenu } from "@/components/layout/floating-menu";
 import { Providers } from "@/components/providers";
 import { PwaInit } from "@/components/pwa/pwa-init";
 import { PinGate } from "@/components/pwa/pin-gate";
@@ -27,16 +26,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Providers>
           <PwaInit />
           <PinGate />
-          {/* Desktop sidebar — hidden on mobile */}
-          <Sidebar />
 
           {/* Main content area */}
           <main className="flex-1 flex flex-col min-h-0 overflow-hidden">
             {children}
           </main>
 
-          {/* Mobile bottom nav — hidden on desktop */}
-          <MobileNav />
+          {/* Everything else lives behind the ☰ menu */}
+          <FloatingMenu />
         </Providers>
       </body>
     </html>

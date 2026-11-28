@@ -262,7 +262,7 @@ export default function DashboardPage() {
 
       {/* Main Content Area */}
       {/* pb-20 on mobile to avoid overlapping the bottom navigation bar */}
-      <div className="flex-1 overflow-y-auto p-4 md:p-8 pb-20 md:pb-6 space-y-6">
+      <div className="flex-1 overflow-y-auto p-4 md:p-8 pb-24 space-y-6">
         {/* Top Highlight Banner */}
         <div className="bg-gradient-to-r from-accent-light via-blue-50 to-surface border border-accent/20 rounded-2xl p-4 md:p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="flex items-center gap-3">

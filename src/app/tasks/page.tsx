@@ -294,7 +294,7 @@ export default function TasksPage() {
   const list = groups[tab];
 
   return (
-    <div className="flex-1 overflow-y-auto bg-background pb-24 md:pb-8">
+    <div className="flex-1 overflow-y-auto bg-background pb-24">
       <header className="px-4 md:px-8 py-4 border-b border-border bg-white/95 backdrop-blur-md sticky top-0 z-30">
         <div className="max-w-3xl mx-auto">
           <h1 className="text-xl md:text-2xl font-bold text-foreground">টাস্ক</h1>

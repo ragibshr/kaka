@@ -74,7 +74,7 @@ export default function InsightsPage() {
   ];
 
   return (
-    <div className="flex-1 overflow-y-auto bg-background pb-20 md:pb-6">
+    <div className="flex-1 overflow-y-auto bg-background pb-24">
       <header className="px-4 md:px-8 py-4 border-b border-border bg-white/95 backdrop-blur-md sticky top-0 z-30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl md:text-2xl font-bold text-foreground">বিশ্লেষণ</h1>

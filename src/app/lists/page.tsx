@@ -359,7 +359,7 @@ export default function ListsPage() {
 
       {/* List Content Area */}
       {/* pb-20 on mobile to allow clearance for bottom nav bar */}
-      <div className="flex-1 overflow-y-auto p-4 md:p-8 pb-20 md:pb-6 space-y-3">
+      <div className="flex-1 overflow-y-auto p-4 md:p-8 pb-24 space-y-3">
         {loading ? (
           <div className="text-center text-sm text-muted py-12">লোড হচ্ছে...</div>
         ) : filteredEntries.length === 0 ? (

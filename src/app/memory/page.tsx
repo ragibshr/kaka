@@ -265,7 +265,7 @@ export default function MemoryPage() {
 
       {/* Main Content Area */}
       {/* pb-20 on mobile to allow clearance for bottom nav bar */}
-      <div className="flex-1 overflow-y-auto p-4 md:p-8 pb-20 md:pb-6 space-y-4">
+      <div className="flex-1 overflow-y-auto p-4 md:p-8 pb-24 space-y-4">
         {/* Info Banner for Proposed Memories */}
         {sectionCounts[activeSection].proposed > 0 && (
           <div className="bg-blue-50/70 border border-accent/30 rounded-xl p-3 md:p-4 flex items-center justify-between gap-3 text-xs md:text-sm">

@@ -88,6 +88,13 @@ export function EntryForm({
       const occurredAt = fromLocalInput(when, tz);
       if (entry) await updateEntry(supabase, entry, values, occurredAt, projects);
       else await createManualEntry(supabase, category, values, occurredAt, projects);
+      if (category === "finance" || category === "food") {
+        void fetch("/api/budget/check", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ timeZone: tz }),
+        }).catch(() => {});
+      }
       onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : "সেভ হয়নি");

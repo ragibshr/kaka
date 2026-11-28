@@ -158,7 +158,7 @@ const fmtMoney = (m: Money) => {
 };
 
 /** Plain fact lines for the model — easier to read correctly than raw JSON. */
-function statsToText(s: WeekStats, p: WeekStats): string {
+export function statsToText(s: WeekStats, p: WeekStats): string {
   const L: string[] = [];
   const diff = (a: Money, b: Money) =>
     Object.keys({ ...a, ...b })
@@ -205,7 +205,7 @@ function statsToText(s: WeekStats, p: WeekStats): string {
   return L.join("\n");
 }
 
-async function gatherWeek(supabase: SupabaseClient, timeZone: string, start: string, end: string, partial: boolean) {
+export async function gatherWeek(supabase: SupabaseClient, timeZone: string, start: string, end: string, partial: boolean) {
   const { from, to } = rangeBounds(start, end, timeZone);
   const today = localDate(timeZone);
   const [entries, openDebts, settled, done, created, overdue, msgs, digests] = await Promise.all([
@@ -237,7 +237,7 @@ async function gatherWeek(supabase: SupabaseClient, timeZone: string, start: str
 }
 
 /** Numbers in the report that do not appear anywhere in the input facts (Bengali digits included). */
-function unknownNumbers(report: string, facts: string): string[] {
+export function unknownNumbers(report: string, facts: string): string[] {
   const toAscii = (t: string) => t.replace(/[০-৯]/g, (d) => String("০১২৩৪৫৬৭৮৯".indexOf(d)));
   const nums = (t: string) => (toAscii(t).match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
   const known = new Set(nums(facts));

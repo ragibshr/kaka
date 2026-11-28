@@ -14,6 +14,8 @@ import {
   Building2,
   CheckSquare,
   FileText,
+  PiggyBank,
+  Sprout,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -25,6 +27,8 @@ const navItems = [
   { href: "/lists", icon: List, label: "Lists", labelBn: "তালিকা" },
   { href: "/memory", icon: Brain, label: "Memory", labelBn: "স্মৃতি" },
   { href: "/insights", icon: BarChart3, label: "Insights", labelBn: "বিশ্লেষণ" },
+  { href: "/money", icon: PiggyBank, label: "Money", labelBn: "টাকা-পয়সা" },
+  { href: "/goals", icon: Sprout, label: "Goals", labelBn: "লক্ষ্য" },
   { href: "/reports", icon: FileText, label: "Reports", labelBn: "রিপোর্ট" },
 ];
 

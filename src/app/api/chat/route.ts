@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { generate } from "@/ai/gemini";
 import { extractItems, saveItems } from "@/ai/extract";
 import { getSettings } from "@/lib/settings";
+import { checkBudgetAlerts } from "@/lib/budget-alerts";
 import { buildChatSystemPrompt } from "@/ai/prompts";
 import { buildTodaySummary } from "@/lib/summary";
 import { logApiCall, logGeneration } from "@/lib/logger";
@@ -59,6 +60,7 @@ export async function POST(request: NextRequest) {
   let saved: ChatApiResponse["saved"] = [];
   let clarify: string[] = [];
   let extractFailed = false;
+  let budgetAlerts: string[] = [];
   try {
     const [{ data: openTasks }, { data: projects }, settings] = await Promise.all([
       supabase
@@ -83,6 +85,9 @@ export async function POST(request: NextRequest) {
     });
     saved = res.saved;
     clarify = res.clarify;
+    if (saved.some((x) => x.category === "টাকা" || x.category === "খাবার")) {
+      budgetAlerts = await checkBudgetAlerts(supabase, timeZone).catch(() => []);
+    }
   } catch (err) {
     extractFailed = true;
     await logApiCall(supabase, { provider: "gemini", endpoint: "extract", status: 500, latencyMs: 0, error: (err as Error).message });
@@ -164,6 +169,7 @@ export async function POST(request: NextRequest) {
       recentDays,
       earlierToday,
       briefing: todayNote.data?.briefing ?? null,
+      budgetAlerts,
     });
 
     const reply = await generate({ system, messages });

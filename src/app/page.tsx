@@ -14,6 +14,8 @@ import {
   Settings,
   MessageCircle,
   Sun,
+  PiggyBank,
+  Sprout,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -52,6 +54,7 @@ interface Summary {
   todayEntries: number;
   lent: Record<string, number>;
   memories: number;
+  proposed: number;
 }
 
 const add = (m: Record<string, number>, c: string, v: number) => {
@@ -78,6 +81,7 @@ interface DeskObject {
   object: string;
   info?: string;
   tint: string; // icon tile colours
+  badge?: number;
 }
 
 export default function OfficePage() {
@@ -104,7 +108,8 @@ export default function OfficePage() {
       loadEntries(supabase, { from: weekStart.toISOString(), limit: 1000 }),
       supabase.from("debts").select("amount, currency").eq("status", "open").eq("direction", "lent").is("deleted_at", null),
       supabase.from("memories").select("id", { count: "exact", head: true }).eq("status", "approved").is("deleted_at", null),
-    ]).then(([tasks, week, debts, mem]) => {
+      supabase.from("memories").select("id", { count: "exact", head: true }).eq("status", "proposed").is("deleted_at", null),
+    ]).then(([tasks, week, debts, mem, prop]) => {
       const open = tasks.data ?? [];
       const todayRows = week.filter((e) => new Date(e.occurred_at) >= dayStart);
       const lent: Record<string, number> = {};
@@ -118,6 +123,7 @@ export default function OfficePage() {
         todayEntries: todayRows.filter((e) => e.category !== "task").length,
         lent,
         memories: mem.count ?? 0,
+        proposed: prop.count ?? 0,
       });
     });
 
@@ -186,11 +192,27 @@ export default function OfficePage() {
       tint: "bg-emerald-100 text-emerald-800 border-emerald-300",
     },
     {
+      href: "/money",
+      icon: PiggyBank,
+      label: "টাকা-পয়সা",
+      object: "টাকার বাক্স",
+      info: "বাজেট · দেশে পাঠানো · প্রজেক্ট",
+      tint: "bg-lime-100 text-lime-900 border-lime-300",
+    },
+    {
+      href: "/goals",
+      icon: Sprout,
+      label: "লক্ষ্য",
+      object: "টবের চারাগাছ",
+      info: "অভ্যাস আর স্ট্রিক",
+      tint: "bg-green-100 text-green-800 border-green-300",
+    },
+    {
       href: "/reports",
       icon: FileText,
       label: "রিপোর্ট",
       object: "রিপোর্ট ফোল্ডার",
-      info: "সাপ্তাহিক",
+      info: "সাপ্তাহিক · মাসিক",
       tint: "bg-indigo-100 text-indigo-800 border-indigo-300",
     },
     {
@@ -206,7 +228,8 @@ export default function OfficePage() {
       icon: BookHeart,
       label: "স্মৃতি",
       object: "ডায়েরি",
-      info: s ? `${bn(s.memories)}টা কথা মনে রাখা` : undefined,
+      info: s ? (s.proposed ? `${bn(s.proposed)}টা নতুন কথা দেখো` : `${bn(s.memories)}টা কথা মনে রাখা`) : undefined,
+      badge: s?.proposed,
       tint: "bg-rose-100 text-rose-800 border-rose-300",
     },
     {
@@ -284,8 +307,13 @@ export default function OfficePage() {
                 href={o.href}
                 className="group bg-white rounded-2xl border border-border border-b-4 border-b-[#C8A27A] p-3.5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all flex items-start gap-3"
               >
-                <span className={cn("w-11 h-11 shrink-0 rounded-xl border flex items-center justify-center", o.tint)}>
+                <span className={cn("relative w-11 h-11 shrink-0 rounded-xl border flex items-center justify-center", o.tint)}>
                   <o.icon className="w-6 h-6" />
+                  {!!o.badge && (
+                    <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center">
+                      {bn(o.badge)}
+                    </span>
+                  )}
                 </span>
                 <span className="min-w-0">
                   <span className="block text-[15px] font-semibold text-foreground leading-tight">{o.label}</span>

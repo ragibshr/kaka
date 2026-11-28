@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { dayBounds, localDate } from "@/lib/time";
+import { budgetStatus, monthOf } from "@/lib/budget";
+import { goalProgress, goalsLine } from "@/lib/goals";
 
 function sumBy(rows: { amount: number | null; currency: string }[]) {
   const totals: Record<string, number> = {};
@@ -23,7 +25,7 @@ export async function buildTodaySummary(
   const { start, end } = dayBounds(timeZone, at);
   const today = localDate(timeZone, at);
 
-  const [fin, food, work, health, debts, tasks] = await Promise.all([
+  const [fin, food, work, health, debts, tasks, budgets, goals] = await Promise.all([
     supabase.from("finance_logs").select("type, amount, currency, note, counterparty")
       .is("deleted_at", null).gte("occurred_at", start).lt("occurred_at", end),
     supabase.from("food_logs").select("meal_type, description, cost, currency")
@@ -37,6 +39,8 @@ export async function buildTodaySummary(
     supabase.from("tasks").select("title, due_date, due_time, priority")
       .is("deleted_at", null).eq("status", "open")
       .order("due_date", { ascending: true, nullsFirst: false }).limit(30),
+    includeTasks ? budgetStatus(supabase, monthOf(timeZone, at), timeZone).catch(() => []) : Promise.resolve([]),
+    includeTasks ? goalProgress(supabase, timeZone, 21).catch(() => []) : Promise.resolve([]),
   ]);
 
   const lines: string[] = [`Date: ${today}`];
@@ -55,6 +59,8 @@ export async function buildTodaySummary(
     );
   }
   if (income.length) lines.push(`Income today: ${sumBy(income)}`);
+  const sentHome = finRows.filter((r) => r.type === "remittance");
+  if (sentHome.length) lines.push(`Sent home today: ${sumBy(sentHome)}`);
   if (food.data?.length) {
     lines.push(
       "Meals: " +
@@ -94,5 +100,13 @@ export async function buildTodaySummary(
   } else {
     lines.push("Open tasks: none");
   }
+  if (budgets.length) {
+    lines.push(
+      "Budgets this month: " +
+        budgets.map((b) => `${b.category} ${b.pct}% used (${b.spent} of ${b.monthly_limit} ${b.currency})`).join("; ")
+    );
+  }
+  const gl = goalsLine(goals);
+  if (gl) lines.push(gl);
   return lines.join("\n");
 }

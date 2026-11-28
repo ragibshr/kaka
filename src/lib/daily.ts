@@ -1,7 +1,8 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { generate } from "@/ai/gemini";
-import { DIGEST_PROMPT, BRIEFING_PROMPT } from "@/ai/prompts";
+import { DIGEST_PROMPT, BRIEFING_PROMPT, MEMORY_PROPOSE_PROMPT } from "@/ai/prompts";
+import { parseJson } from "@/ai/gemini";
 import { buildTodaySummary } from "@/lib/summary";
 import { localDate, localIso, tzOffsetMinutes, dayBounds } from "@/lib/time";
 import { logGeneration, logApiCall } from "@/lib/logger";
@@ -99,6 +100,53 @@ async function writeDigest(supabase: SupabaseClient, userId: string, timeZone: s
   await supabase
     .from("daily_notes")
     .upsert({ user_id: userId, day, digest: r.text.trim(), digest_at: new Date().toISOString() }, { onConflict: "user_id,day" });
+
+  // Suggest new long-term memories from his own messages that day (he approves them in the diary)
+  try {
+    await proposeMemories(
+      supabase,
+      day,
+      msgs.filter((m) => m.role === "user").map((m) => m.content).join("\n").slice(-6000)
+    );
+  } catch (err) {
+    await logApiCall(supabase, { provider: "gemini", endpoint: "memory_propose", status: 500, latencyMs: 0, error: (err as Error).message });
+  }
+}
+
+async function proposeMemories(supabase: SupabaseClient, day: string, hisMessages: string) {
+  if (hisMessages.trim().length < 40) return;
+  const { data: existing } = await supabase
+    .from("memories")
+    .select("content")
+    .is("deleted_at", null)
+    .in("status", ["approved", "proposed", "rejected"])
+    .order("created_at", { ascending: false })
+    .limit(150);
+  const r = await generate({
+    system: MEMORY_PROPOSE_PROMPT,
+    messages: [
+      {
+        role: "user",
+        content: `DAY: ${day}\nEXISTING_MEMORIES:\n${(existing ?? []).map((m) => `- ${m.content}`).join("\n") || "(none)"}\n\nHIS_MESSAGES:\n${hisMessages}`,
+      },
+    ],
+    json: true,
+    temperature: 0.2,
+    maxOutputTokens: 500,
+  });
+  await logGeneration(supabase, "memory_propose", r);
+  const parsed = parseJson<{ add?: { layer?: string; content?: string; importance?: number }[] }>(r.text);
+  const seen = new Set((existing ?? []).map((m) => m.content.trim()));
+  const rows = (parsed.add ?? [])
+    .filter((a) => typeof a.content === "string" && a.content.trim().length > 4 && !seen.has(a.content.trim()))
+    .slice(0, 3)
+    .map((a) => ({
+      layer: ["core", "episodic", "pattern"].includes(String(a.layer)) ? a.layer : "core",
+      content: a.content!.trim().slice(0, 300),
+      importance: Math.min(5, Math.max(1, Math.round(Number(a.importance) || 3))),
+      status: "proposed",
+    }));
+  if (rows.length) await supabase.from("memories").insert(rows);
 }
 
 /** Today's morning briefing — generated on the first request of the day, then reused. */

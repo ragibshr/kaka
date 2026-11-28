@@ -221,7 +221,19 @@ export default function ChatPage() {
         })
           .then((r) => (r.ok ? r.json() : null))
           .then((d) => d?.created && setNewReport(true))
-          .catch(() => null);
+          .catch(() => null)
+          .finally(() => {
+            // and last month's report on the first days of a month
+            if (new Date().getDate() > 7) return;
+            fetch("/api/monthly-report", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ timeZone: timeZone(), mode: "auto" }),
+            })
+              .then((r) => (r.ok ? r.json() : null))
+              .then((d) => d?.created && setNewReport(true))
+              .catch(() => null);
+          });
       });
   }, []);
 

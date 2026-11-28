@@ -104,7 +104,7 @@ export default function ChatPage() {
       const s = settingsRef.current;
       if (s.voice_enabled || convoRef.current) {
         setSpeakingId("last");
-        const how = await speak(reply, s.voice_rate);
+        const how = await speak(reply, s.voice_rate, s.voice_source);
         setSpeakingId(null);
         if (how === "failed" && !convoRef.current) setVoiceMsg("এই ফোনে Adriana-র কণ্ঠ চালানো গেল না।");
       }
@@ -144,7 +144,7 @@ export default function ChatPage() {
       return;
     }
     setSpeakingId(m.id);
-    const how = await speak(m.content, settingsRef.current.voice_rate);
+    const how = await speak(m.content, settingsRef.current.voice_rate, settingsRef.current.voice_source);
     setSpeakingId((cur) => (cur === m.id ? null : cur));
     if (how === "failed") setVoiceMsg("এই ফোনে Adriana-র কণ্ঠ চালানো গেল না।");
   };

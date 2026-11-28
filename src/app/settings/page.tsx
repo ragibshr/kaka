@@ -167,6 +167,7 @@ export default function SettingsPage() {
         reminder_minutes_before: prefs.reminder_minutes_before,
         voice_enabled: prefs.voice_enabled,
         voice_rate: prefs.voice_rate,
+        voice_source: prefs.voice_source,
       });
       setPrefsSaved("সেভ হয়েছে ✓");
     } catch {
@@ -493,6 +494,34 @@ export default function SettingsPage() {
                 <option value={1}>স্বাভাবিক</option>
                 <option value={1.15}>একটু দ্রুত</option>
               </select>
+            </label>
+            <label className="block space-y-1 sm:col-span-2">
+              <span className="text-xs font-medium text-muted">Adriana-র কণ্ঠ</span>
+              <select
+                value={prefs.voice_source}
+                onChange={(e) => setPrefs({ ...prefs, voice_source: e.target.value as "device" | "cloud" })}
+                className={inputCls}
+              >
+                <option value="device">ফোনের বাংলা কণ্ঠ (দ্রুত, অফলাইনেও চলে)</option>
+                <option value="cloud">Gemini-র মেয়েলি কণ্ঠ (একটু ধীর, ইন্টারনেট লাগে)</option>
+              </select>
+              <button
+                type="button"
+                onClick={async () => {
+                  const { speak } = await import("@/lib/voice");
+                  const how = await speak("হ্যালো! আমি Adriana, তোমার পার্সোনাল সেক্রেটারি।", prefs.voice_rate, prefs.voice_source);
+                  setPrefsSaved(
+                    how === "failed"
+                      ? "কণ্ঠ চালানো গেল না"
+                      : prefs.voice_source === "cloud" && how === "device"
+                        ? "Gemini কণ্ঠ পাওয়া যায়নি, ফোনের কণ্ঠ চলল"
+                        : null
+                  );
+                }}
+                className="text-xs text-accent font-medium !min-h-0"
+              >
+                🔊 শুনে দেখো
+              </button>
             </label>
             <label className="flex items-center gap-2 sm:col-span-2">
               <input

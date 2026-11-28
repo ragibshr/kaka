@@ -7,6 +7,7 @@ export interface UserSettings {
   reminder_minutes_before: number;
   voice_enabled: boolean;
   voice_rate: number;
+  voice_source: "device" | "cloud";
   pin_hash: string | null;
   pin_lock_minutes: number;
 }
@@ -18,6 +19,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   reminder_minutes_before: 30,
   voice_enabled: true,
   voice_rate: 1,
+  voice_source: "device",
   pin_hash: null,
   pin_lock_minutes: 5,
 };

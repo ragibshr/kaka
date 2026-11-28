@@ -119,10 +119,15 @@ export function stopSpeaking() {
 }
 
 /** Speak text in Adriana's voice. Resolves when she finishes (or fails). */
-export async function speak(text: string, rate = 1): Promise<"device" | "cloud" | "failed"> {
+export async function speak(text: string, rate = 1, source: "device" | "cloud" = "device"): Promise<"device" | "cloud" | "failed"> {
   const clean = speakable(text);
   if (!clean) return "failed";
   stopSpeaking();
+  if (source === "cloud") {
+    const r = await speakCloud(clean, rate);
+    if (r !== "failed") return r;
+    // cloud voice unavailable (quota / network) → fall back to the phone's voice
+  }
   const voice = await bengaliVoice();
   // Bengali text needs a Bengali voice; English-only replies can use any device voice
   const isBengali = /[ঀ-৿]/.test(clean);
@@ -140,7 +145,10 @@ export async function speak(text: string, rate = 1): Promise<"device" | "cloud" 
       speechSynthesis.speak(u);
     });
   }
-  // cloud fallback (Gemini TTS)
+  return speakCloud(clean, rate);
+}
+
+async function speakCloud(clean: string, rate: number): Promise<"cloud" | "failed"> {
   try {
     const res = await fetch("/api/tts", {
       method: "POST",

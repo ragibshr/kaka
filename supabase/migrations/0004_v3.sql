@@ -122,3 +122,7 @@ create index if not exists idx_alerts_user on public.sent_alerts (user_id);
 alter table public.finance_logs drop constraint if exists finance_logs_type_check;
 alter table public.finance_logs add constraint finance_logs_type_check
   check (type in ('expense','income','transfer','remittance'));
+
+-- which voice Adriana uses: the phone's own Bengali voice, or Gemini's (female) cloud voice
+alter table public.user_settings add column if not exists voice_source text not null default 'device'
+  check (voice_source in ('device','cloud'));

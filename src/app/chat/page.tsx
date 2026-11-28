@@ -2,7 +2,9 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
-import { Send, Mic, Sparkles, Loader2, History, Sun, FileText } from "lucide-react";
+import { Send, Mic, Sparkles, Loader2, History, Sun, FileText, Square, Headphones } from "lucide-react";
+import { listen, recognitionSupported, speak, stopSpeaking, MIC_ERRORS } from "@/lib/voice";
+import { getSettings, DEFAULT_SETTINGS, type UserSettings } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 import { ChatBubble, type ChatChip, type UiMessage } from "@/components/chat/chat-bubble";
 import { ChatHeader } from "@/components/chat/chat-header";
@@ -42,6 +44,110 @@ export default function ChatPage() {
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // ── voice ──
+  const [listening, setListening] = useState(false);
+  const [convo, setConvo] = useState(false);
+  const [voiceMsg, setVoiceMsg] = useState<string | null>(null);
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [micOk, setMicOk] = useState(false);
+  const convoRef = useRef(false);
+  const stopRef = useRef<(() => void) | null>(null);
+  const settingsRef = useRef<UserSettings>(DEFAULT_SETTINGS);
+  const sendRef = useRef<(text: string, mode?: "text" | "voice") => Promise<string | null>>(async () => null);
+
+  useEffect(() => {
+    setMicOk(recognitionSupported());
+    getSettings(createClient())
+      .then((s) => (settingsRef.current = s))
+      .catch(() => {});
+    return () => {
+      stopRef.current?.();
+      stopSpeaking();
+    };
+  }, []);
+
+  const startListening = useCallback(() => {
+    if (!recognitionSupported()) {
+      setVoiceMsg("এই ব্রাউজারে ভয়েস চলে না — Chrome বা ইনস্টল করা অ্যাপ থেকে খোলো।");
+      return;
+    }
+    stopSpeaking();
+    setSpeakingId(null);
+    setVoiceMsg(null);
+    setListening(true);
+    const session = listen({
+      lang: "bn-BD",
+      onPartial: (t) => setInput(t),
+      onError: (code) => {
+        setVoiceMsg(MIC_ERRORS[code] ?? "ভয়েস বুঝতে সমস্যা হলো, আবার চেষ্টা করো।");
+        convoRef.current = false;
+        setConvo(false);
+      },
+    });
+    stopRef.current = session.stop;
+    session.done.then(async (text) => {
+      stopRef.current = null;
+      setListening(false);
+      if (!text) {
+        // silence ends conversation mode
+        if (convoRef.current) {
+          convoRef.current = false;
+          setConvo(false);
+          setVoiceMsg("কিছু শুনিনি — কথোপকথন বন্ধ করলাম।");
+        }
+        setInput("");
+        return;
+      }
+      const reply = await sendRef.current(text, "voice");
+      if (!reply) return;
+      const s = settingsRef.current;
+      if (s.voice_enabled || convoRef.current) {
+        setSpeakingId("last");
+        const how = await speak(reply, s.voice_rate);
+        setSpeakingId(null);
+        if (how === "failed" && !convoRef.current) setVoiceMsg("এই ফোনে Adriana-র কণ্ঠ চালানো গেল না।");
+      }
+      if (convoRef.current) startListeningRef.current();
+    });
+  }, []);
+  const startListeningRef = useRef(startListening);
+  useEffect(() => {
+    startListeningRef.current = startListening;
+  }, [startListening]);
+
+  const toggleMic = () => {
+    if (listening) {
+      stopRef.current?.();
+      return;
+    }
+    startListening();
+  };
+
+  const toggleConvo = () => {
+    const next = !convoRef.current;
+    convoRef.current = next;
+    setConvo(next);
+    if (next) {
+      if (!listening) startListening();
+    } else {
+      stopRef.current?.();
+      stopSpeaking();
+      setSpeakingId(null);
+    }
+  };
+
+  const speakMessage = async (m: UiMessage) => {
+    if (speakingId === m.id) {
+      stopSpeaking();
+      setSpeakingId(null);
+      return;
+    }
+    setSpeakingId(m.id);
+    const how = await speak(m.content, settingsRef.current.voice_rate);
+    setSpeakingId((cur) => (cur === m.id ? null : cur));
+    if (how === "failed") setVoiceMsg("এই ফোনে Adriana-র কণ্ঠ চালানো গেল না।");
+  };
 
   // Show only the current session: walk back from the newest message and stop at the
   // first gap longer than SESSION_GAP_HOURS (older chat lives on the history page).
@@ -124,9 +230,9 @@ export default function ChatPage() {
   }, [messages, isLoading]);
 
   const sendText = useCallback(
-    async (raw: string) => {
+    async (raw: string, mode: "text" | "voice" = "text"): Promise<string | null> => {
       const text = raw.trim();
-      if (!text || isLoading) return;
+      if (!text || isLoading) return null;
       const tempId = `local-${crypto.randomUUID()}`;
       setMessages((prev) => [...prev, { id: tempId, role: "user", content: text, timestamp: new Date() }]);
       setInput("");
@@ -136,11 +242,11 @@ export default function ChatPage() {
         const res = await fetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text, timeZone: timeZone() }),
+          body: JSON.stringify({ text, timeZone: timeZone(), inputMode: mode }),
         });
         if (res.status === 401) {
           window.location.href = "/auth";
-          return;
+          return null;
         }
         const data = (await res.json()) as ChatApiResponse;
         setMessages((prev) => [
@@ -162,6 +268,7 @@ export default function ChatPage() {
             failed: !res.ok,
           },
         ]);
+        return res.ok && data.reply ? data.reply : null;
       } catch {
         setMessages((prev) => [
           ...prev,
@@ -173,13 +280,17 @@ export default function ChatPage() {
             failed: true,
           },
         ]);
+        return null;
       } finally {
         setIsLoading(false);
-        inputRef.current?.focus();
+        if (mode === "text") inputRef.current?.focus();
       }
     },
     [isLoading]
   );
+  useEffect(() => {
+    sendRef.current = sendText;
+  }, [sendText]);
 
   const handleUndo = useCallback(async (chip: ChatChip) => {
     const entryId = chip.entryId;
@@ -259,7 +370,13 @@ export default function ChatPage() {
           </div>
         )}
         {shown.map((msg) => (
-          <ChatBubble key={msg.id} message={msg} onUndo={handleUndo} />
+          <ChatBubble
+            key={msg.id}
+            message={msg}
+            onUndo={handleUndo}
+            onSpeak={msg.role === "assistant" && msg.id !== "welcome" ? () => speakMessage(msg) : undefined}
+            speaking={speakingId === msg.id}
+          />
         ))}
 
         {isLoading && (
@@ -296,6 +413,11 @@ export default function ChatPage() {
       )}
 
       <div className="border-t border-border bg-white p-3 mb-16 md:mb-0">
+        {(listening || voiceMsg || convo) && (
+          <p className="max-w-3xl mx-auto text-xs mb-2 text-muted">
+            {listening ? "🎙️ শুনছি... কথা শেষ হলে নিজে থেকে পাঠাবো" : voiceMsg ?? (convo ? "🎧 কথোপকথন চালু" : "")}
+          </p>
+        )}
         <div className="flex items-end gap-2 max-w-3xl mx-auto">
           <div className="flex-1 relative">
             <textarea
@@ -303,7 +425,7 @@ export default function ChatPage() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="তোমার কথা লেখো..."
+              placeholder={listening ? "শুনছি..." : "তোমার কথা লেখো বা 🎙️ চাপো..."}
               rows={1}
               className={cn(
                 "w-full resize-none rounded-2xl border border-border bg-surface px-4 py-3",
@@ -315,13 +437,28 @@ export default function ChatPage() {
             />
           </div>
 
-          {/* Voice input arrives in step 6 */}
+          {micOk && (
+            <button
+              onClick={toggleConvo}
+              title={convo ? "কথোপকথন বন্ধ করো" : "কথোপকথন মোড — হাত না লাগিয়ে কথা বলো"}
+              className={cn(
+                "w-11 h-11 rounded-full border flex items-center justify-center",
+                convo ? "bg-amber-500 border-amber-500 text-white" : "bg-surface border-border text-muted"
+              )}
+            >
+              <Headphones className="w-5 h-5" />
+            </button>
+          )}
           <button
-            disabled
-            className="w-11 h-11 rounded-full bg-surface border border-border flex items-center justify-center text-muted opacity-50 cursor-not-allowed"
-            title="ভয়েস ইনপুট (শীঘ্রই আসছে)"
+            onClick={toggleMic}
+            disabled={isLoading && !listening}
+            title={listening ? "থামাও" : "বাংলায় বলো"}
+            className={cn(
+              "w-11 h-11 rounded-full flex items-center justify-center transition-all",
+              listening ? "bg-red-500 text-white animate-pulse" : "bg-surface border border-border text-foreground"
+            )}
           >
-            <Mic className="w-5 h-5" />
+            {listening ? <Square className="w-4 h-4" /> : <Mic className="w-5 h-5" />}
           </button>
 
           <button

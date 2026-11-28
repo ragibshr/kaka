@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/utils";
 import { format, isToday, isYesterday } from "date-fns";
-import { CheckCircle2, Undo2, AlertCircle } from "lucide-react";
+import { CheckCircle2, Undo2, AlertCircle, Volume2 } from "lucide-react";
 
 export interface ChatChip {
   entryId: string;
@@ -24,9 +24,11 @@ export interface UiMessage {
 interface ChatBubbleProps {
   message: UiMessage;
   onUndo?: (chip: ChatChip) => void;
+  onSpeak?: () => void;
+  speaking?: boolean;
 }
 
-export function ChatBubble({ message, onUndo }: ChatBubbleProps) {
+export function ChatBubble({ message, onUndo, onSpeak, speaking }: ChatBubbleProps) {
   const isUser = message.role === "user";
 
   return (
@@ -91,6 +93,15 @@ export function ChatBubble({ message, onUndo }: ChatBubbleProps) {
               : isYesterday(message.timestamp)
                 ? `গতকাল ${format(message.timestamp, "h:mm a")}`
                 : format(message.timestamp, "d MMM, h:mm a")}</span>
+          {onSpeak && !message.failed && (
+            <button
+              onClick={onSpeak}
+              title={speaking ? "থামাও" : "শোনো"}
+              className={cn("!min-h-0 !min-w-0 p-0.5 rounded", speaking ? "text-accent" : "text-muted hover:text-foreground")}
+            >
+              <Volume2 className={cn("w-3.5 h-3.5", speaking && "animate-pulse")} />
+            </button>
+          )}
           {message.failed && (
             <span className="inline-flex items-center gap-1 text-[11px] text-danger">
               <AlertCircle className="w-3 h-3" /> সমস্যা হয়েছে
